@@ -287,6 +287,7 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                     daftar_barang.append(brg_baru)
                     print(f"Produk '{nama}' ({kode}) ditambahkan dengan stok awal 0.")
                     print("Jika produk memiliki HET/kuota khusus, atur melalui Menu 4.")
+
                 elif aksi == "ubah":
                     kode = input("Masukkan Kode Barang yang akan diubah: ").strip().upper()
                     brg = cari_barang(daftar_barang, kode)
@@ -304,6 +305,7 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                                       f"Harga jual otomatis dibatasi ke HET.")
                     admin.kelola_barang(brg, "ubah")
                     print("Data barang diperbarui.")
+
                 elif aksi in ("aktifkan", "nonaktifkan"):
                     kode = input(f"Masukkan Kode Barang yang akan di-{aksi}: ").strip().upper()
                     brg = cari_barang(daftar_barang, kode)
@@ -316,14 +318,14 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                 print(f"[Error] {e}")
 
         elif pilih == "3":
-            print("\n--- KATEGORI ---")
+            print("\n==KATEGORI==\n")
             for k in daftar_kategori:
-                print(f" - [{k.id_kategori}] {k.nama_kategori}: {k.deskripsi}")
-            print("\n--- SUPPLIER ---")
+                print(f"[{k.id_kategori}] {k.nama_kategori}: {k.deskripsi}")
+            print("\n==SUPPLIER==")
             for s in daftar_supplier:
-                print(f" - [{s.id_supplier}] {s.nama_supplier} ({s.jenis_instansi}) | Telp: {s.kontak_telepon}")
+                print(f"[{s.id_supplier}] {s.nama_supplier} ({s.jenis_instansi}) | Telp: {s.kontak_telepon}")
 
-            sub = input("\nTambah (kategori / supplier / kembali): ").strip().lower()
+            sub = input("\nTambah (tambah_kategori / tambah_supplier / ubah_kategori/ ubah_supplier/ kembali): ").strip().lower()
             try:
                 if sub == "tambah_kategori":
                     kid = f"KAT-{len(daftar_kategori)+1:02d}"
@@ -333,6 +335,7 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                     admin.kelola_kategori(kat_baru, "tambah")
                     daftar_kategori.append(kat_baru)
                     print("Kategori ditambahkan.")
+
                 elif sub == "tambah_supplier":
                     sid = f"SUP-{len(daftar_supplier)+1:02d}"
                     snama = input("Nama Supplier: ").strip()
@@ -343,6 +346,7 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                     admin.kelola_supplier(sup_baru, "tambah")
                     daftar_supplier.append(sup_baru)
                     print("Supplier ditambahkan.")
+
                 elif sub == "ubah_kategori":
                     id_kat = input("ID kategori yang diubah: ").strip().upper()
                     ketemu = False
@@ -354,6 +358,7 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                             ketemu = True
                     if not ketemu:
                         print("ID kategori tidak ditemukan.")
+
                 elif sub == "ubah_supplier":
                     id_sup = input("ID supplier yang diubah: ").strip().upper()
                     ketemu = False
@@ -365,6 +370,7 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                             ketemu = True
                     if not ketemu:
                         print("ID supplier tidak ditemukan.")
+
             except Exception as e:
                 print(f"[Error] {e}")
 
@@ -435,7 +441,7 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
 
         elif pilih == "6":
             svc = LayananLaporan(daftar_transaksi, daftar_barang, daftar_aktivitas)
-            
+
             print("\n--- AUDIT RIWAYAT TRANSAKSI (SEMUA) ---")
             kunci = input("Cari kata kunci (nomor tx / pembeli / kasir, kosong=semua): ").strip()
             st_filter = input("Filter status (SELESAI / DIBATALKAN / DITOLAK, kosong=semua): ").strip()
