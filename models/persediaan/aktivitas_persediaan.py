@@ -105,7 +105,6 @@ class AktivitasPersediaan(ABC):
         self._catatan = value.strip() if value else ""
 
     def proses_aktivitas(self) -> bool:
-        """Template Method: memvalidasi aktivitas lalu menerapkan perubahan stok."""
         if not self.validasi_aktivitas():
             return False
 
@@ -116,17 +115,16 @@ class AktivitasPersediaan(ABC):
 
     @abstractmethod
     def validasi_aktivitas(self) -> bool:
-        """Memvalidasi aturan bisnis spesifik sebelum stok diubah."""
+        
         pass
 
     @abstractmethod
     def terapkan_perubahan_stok(self) -> None:
-        """Menerapkan perubahan kuantitas stok pada objek Barang."""
+
         pass
 
 
     def dapatkan_ringkasan_audit(self) -> Dict[str, Any]:
-        """Mengembalikan ringkasan jejak audit perubahan stok."""
         return {
             "id_aktivitas": self.id_aktivitas,
             "waktu_aktivitas": self.waktu_aktivitas.isoformat(),

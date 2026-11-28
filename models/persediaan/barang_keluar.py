@@ -31,8 +31,6 @@ class BarangKeluar(AktivitasPersediaan):
             jumlah_perubahan=-abs(jumlah_perubahan) if jumlah_perubahan != 0 else 0,
             catatan=catatan,
         )
-
-
         self.jenis_keperluan_keluar = jenis_keperluan_keluar
         self.penerima_internal = penerima_internal
 
@@ -58,7 +56,6 @@ class BarangKeluar(AktivitasPersediaan):
 
 
     def validasi_aktivitas(self) -> bool:
-        """Valid bila kuantitas > 0, stok mencukupi, serta keperluan & penerima terisi."""
         kuantitas_keluar = abs(self.jumlah_perubahan)
         if kuantitas_keluar <= 0:
             return False
@@ -68,8 +65,7 @@ class BarangKeluar(AktivitasPersediaan):
             return False
         return True
 
-    def terapkan_perubahan_stok(self) -> None:
-        """Mengurangi stok pada objek Barang (BR-04)."""
+    def terapkan_perubahan_stok(self):
         self.barang.kurangi_stok(
             jumlah=abs(self.jumlah_perubahan),
             sumber=f"BARANG_KELUAR ({self.id_aktivitas})",

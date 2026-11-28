@@ -11,7 +11,6 @@ if TYPE_CHECKING:
 
 
 class BarangMasuk(AktivitasPersediaan):
-    """Subclass AktivitasPersediaan untuk pencatatan pasokan barang masuk (FR-06, BR-03)."""
 
     PREFIX_ID: str = "IN"
 
@@ -86,7 +85,6 @@ class BarangMasuk(AktivitasPersediaan):
         return True
 
     def terapkan_perubahan_stok(self) -> None:
-        """Menambahkan stok pada objek Barang (BR-03)."""
         self.barang.tambah_stok(
             jumlah=self.jumlah_perubahan,
             sumber=f"BARANG_MASUK ({self.id_aktivitas})",

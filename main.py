@@ -13,23 +13,14 @@ from models.inventaris.kategori import Kategori
 from models.inventaris.supplier import Supplier
 from models.inventaris.barang import Barang
 
-from models.persediaan.aktivitas_persediaan import AktivitasPersediaan
-from models.persediaan.barang_masuk import BarangMasuk
-from models.persediaan.barang_keluar import BarangKeluar
-from models.persediaan.penyesuaian_stok import PenyesuaianStok
-
 from models.pembeli.pembeli import Pembeli
 from models.pembeli.kualifikasi_pembeli import KualifikasiPembeli
 from models.pembeli.aturan_penjualan import AturanPenjualan
-from models.pembeli.hasil_validasi import HasilValidasi
 
-from models.transaksi.transaksi_penjualan import TransaksiPenjualan
-from models.transaksi.detail_transaksi import DetailTransaksi
-from models.transaksi.pembayaran import Pembayaran
 from models.transaksi.layanan_laporan import LayananLaporan
 
 def setup_initial_data():
-    """Menginisialisasi data master awal dalam memori aktif sesuai regulasi PRD §7."""
+    """Membuat data awal (pengguna, barang, supplier, kategori, pembeli) di memori."""
     kat_sembako = Kategori("KAT-01", "Sembako & Pangan Bersubsidi", "Komoditas pangan program pemerintah")
     kat_energi = Kategori("KAT-02", "Energi Bersubsidi", "Tabung gas LPG 3 kg bersubsidi")
     kat_umum = Kategori("KAT-03", "Kebutuhan Umum", "Barang dagangan umum non-subsidi")
@@ -123,18 +114,28 @@ def setup_initial_data():
     )
 
 
-def apakah_wajib_pembeli_terdaftar(aturan: AturanPenjualan | None) -> bool:
-    
-    if not aturan or not aturan.status_aktif:
+def cari_barang(daftar_barang, kode):
+
+    for b in daftar_barang:
+        if b.kode_barang == kode:
+            return b
+    return None
+
+
+def apakah_wajib_pembeli_terdaftar(aturan):
+
+    if aturan is None or not aturan.status_aktif:
         return False
-    return bool(
-        aturan.wajib_identitas_nik
-        or aturan.batas_maksimal_per_periode is not None
-        or len(aturan.daftar_kategori_pembeli_diizinkan) > 0
-    )
+    if aturan.wajib_identitas_nik:
+        return True
+    if aturan.batas_maksimal_per_periode is not None:
+        return True
+    if len(aturan.daftar_kategori_pembeli_diizinkan) > 0:
+        return True
+    return False
 
 
-def hitung_akumulasi_kuota_pembeli(pembeli: Pembeli, kode_program: str, periode_kuota: str, daftar_transaksi: list) -> int:
+def hitung_akumulasi_kuota_pembeli(pembeli, kode_program, periode_kuota, daftar_transaksi):
 
     if pembeli.tipe_pembeli_umum or not kode_program:
         return 0
@@ -165,9 +166,12 @@ def hitung_akumulasi_kuota_pembeli(pembeli: Pembeli, kode_program: str, periode_
     return total_akumulasi
 
 
-def cek_peringatan_stok_minimum(daftar_barang: list) -> list:
-   
-    barang_kritis = [b for b in daftar_barang if b.status_aktif and b.apakah_mencapai_batas_minimum()]
+def cek_peringatan_stok_minimum(daftar_barang):
+
+    barang_kritis = []
+    for b in daftar_barang:
+        if b.status_aktif and b.apakah_mencapai_batas_minimum():
+            barang_kritis.append(b)
     if barang_kritis:
         print("\n" + "!" * 60)
         print("Segera lakukan pengadaan ulang:")
@@ -177,7 +181,7 @@ def cek_peringatan_stok_minimum(daftar_barang: list) -> list:
     return barang_kritis
 
 
-def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: list, daftar_supplier: list, daftar_transaksi: list, daftar_aktivitas: list):
+def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, daftar_transaksi, daftar_aktivitas):
     while True:
         print("\n========================================================")
         print(f"  MENU ADMIN ({admin.nama_lengkap})")
@@ -197,7 +201,7 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
                 st = "AKTIF" if u.status_aktif else "NONAKTIF"
                 print(f" - [{u.id_user}] {u.username} | {u.nama_lengkap} | Peran: {u.peran} | Status: {st}")
 
-            aksi = input("\nAksi (tambah / aktifkan / nonaktifkan / kembali): ").strip().lower()
+            aksi = input("\nAksi (tambah / ubah / aktifkan / nonaktifkan / kembali): ").strip().lower()
             try:
                 if aksi == "tambah":
                     uname = input("Username baru: ").strip()
@@ -206,7 +210,7 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
                         continue
                     pw = input("Password (min 6 karakter): ").strip()
                     if len(pw) < 6:
-                        print("[ Password minimal 6 karakter.")
+                        print("Password minimal 6 karakter.")
                         continue
                     nama = input("Nama lengkap: ").strip()
                     peran = input("Peran (ADMIN / KASIR / PETUGAS_GUDANG): ").strip().upper()
@@ -226,6 +230,16 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
                     admin.kelola_pengguna(u_baru, "tambah")
                     users[uname] = u_baru
                     print(f"Pengguna '{uname}' berhasil ditambahkan.")
+                elif aksi == "ubah":
+                    uname = input("Masukkan username yang diubah: ").strip()
+                    if uname not in users:
+                        print("Username tidak ditemukan.")
+                    else:
+                        nama_baru = input(f"Nama lengkap baru ({users[uname].nama_lengkap}, Enter jika tetap): ").strip()
+                        if nama_baru != "":
+                            users[uname].nama_lengkap = nama_baru
+                        admin.kelola_pengguna(users[uname], "ubah")
+                        print(f"Data pengguna '{uname}' diperbarui.")
                 elif aksi in ("aktifkan", "nonaktifkan"):
                     uname = input("Masukkan username target: ").strip()
                     if uname not in users:
@@ -243,7 +257,10 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
             for b in daftar_barang:
                 st = "AKTIF" if b.status_aktif else "NONAKTIF"
                 prog = b.aturan_penjualan.kode_program_komoditas if b.aturan_penjualan else "UMUM"
-                print(f" - [{b.kode_barang}] {b.nama_barang} | Kat: {b.kategori.nama_kategori if b.kategori else '-'} | "
+                kat = "-"
+                if b.kategori:
+                    kat = b.kategori.nama_kategori
+                print(f" - [{b.kode_barang}] {b.nama_barang} | Kat: {kat} | "
                       f"Dasar: Rp {b.harga_dasar} | Jual: Rp {b.dapatkan_harga_berlaku()} | Stok: {b.stok_tersedia} {b.satuan} | Program: {prog} | [{st}]")
 
             aksi = input("\nAksi (tambah / ubah / aktifkan / nonaktifkan / kembali): ").strip().lower()
@@ -251,8 +268,8 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
                 if aksi == "tambah":
                     saran_kode = f"BRG-{len(daftar_barang)+1:03d}"
                     kode = input(f"Kode Barang unik (contoh {saran_kode}): ").strip().upper() or saran_kode
-                    if any(b.kode_barang == kode for b in daftar_barang):
-                        print("Kode barang sudah terdaftar (BR-02).")
+                    if cari_barang(daftar_barang, kode):
+                        print("Kode barang sudah terdaftar.")
                         continue
                     nama = input("Nama Produk: ").strip()
                     satuan = input("Satuan (Pak/Pouch/Tabung/Kg/Sak/Pcs/dll): ").strip()
@@ -272,7 +289,7 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
                     print("Jika produk memiliki HET/kuota khusus, atur melalui Menu 4.")
                 elif aksi == "ubah":
                     kode = input("Masukkan Kode Barang yang akan diubah: ").strip().upper()
-                    brg = next((b for b in daftar_barang if b.kode_barang == kode), None)
+                    brg = cari_barang(daftar_barang, kode)
                     if not brg:
                         print("Barang tidak ditemukan.")
                         continue
@@ -284,12 +301,12 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
                         if brg.aturan_penjualan and brg.aturan_penjualan.harga_eceran_tertinggi:
                             if h_baru > brg.aturan_penjualan.harga_eceran_tertinggi:
                                 print(f"Harga dasar (Rp {h_baru}) melebihi HET (Rp {brg.aturan_penjualan.harga_eceran_tertinggi}). "
-                                      f"Harga jual otomatis dibatasi ke HET (p = min(h, H)).")
+                                      f"Harga jual otomatis dibatasi ke HET.")
                     admin.kelola_barang(brg, "ubah")
                     print("Data barang diperbarui.")
                 elif aksi in ("aktifkan", "nonaktifkan"):
                     kode = input(f"Masukkan Kode Barang yang akan di-{aksi}: ").strip().upper()
-                    brg = next((b for b in daftar_barang if b.kode_barang == kode), None)
+                    brg = cari_barang(daftar_barang, kode)
                     if brg:
                         admin.kelola_barang(brg, aksi)
                         print(f"Barang {brg.nama_barang} berhasil di-{aksi}.")
@@ -308,7 +325,7 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
 
             sub = input("\nTambah (kategori / supplier / kembali): ").strip().lower()
             try:
-                if sub == "kategori":
+                if sub == "tambah_kategori":
                     kid = f"KAT-{len(daftar_kategori)+1:02d}"
                     knama = input("Nama Kategori: ").strip()
                     kdesk = input("Deskripsi: ").strip()
@@ -316,7 +333,7 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
                     admin.kelola_kategori(kat_baru, "tambah")
                     daftar_kategori.append(kat_baru)
                     print("Kategori ditambahkan.")
-                elif sub == "supplier":
+                elif sub == "tambah_supplier":
                     sid = f"SUP-{len(daftar_supplier)+1:02d}"
                     snama = input("Nama Supplier: ").strip()
                     sjenis = input("Jenis Instansi (BUMN_BULOG / AGEN_PERTAMINA / DISTRIBUTOR_UMUM / dll): ").strip().upper()
@@ -326,13 +343,37 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
                     admin.kelola_supplier(sup_baru, "tambah")
                     daftar_supplier.append(sup_baru)
                     print("Supplier ditambahkan.")
+                elif sub == "ubah_kategori":
+                    id_kat = input("ID kategori yang diubah: ").strip().upper()
+                    ketemu = False
+                    for k in daftar_kategori:
+                        if k.id_kategori == id_kat:
+                            k.perbarui_info(input("Nama baru: ").strip(), input("Deskripsi baru: ").strip())
+                            admin.kelola_kategori(k, "ubah")
+                            print("Kategori diperbarui.")
+                            ketemu = True
+                    if not ketemu:
+                        print("ID kategori tidak ditemukan.")
+                elif sub == "ubah_supplier":
+                    id_sup = input("ID supplier yang diubah: ").strip().upper()
+                    ketemu = False
+                    for s in daftar_supplier:
+                        if s.id_supplier == id_sup:
+                            s.perbarui_kontak(input("Telepon baru: ").strip(), input("Alamat baru: ").strip())
+                            admin.kelola_supplier(s, "ubah")
+                            print("Kontak supplier diperbarui.")
+                            ketemu = True
+                    if not ketemu:
+                        print("ID supplier tidak ditemukan.")
             except Exception as e:
                 print(f"[Error] {e}")
 
         elif pilih == "4":
             print("\n--- PENGATURAN ATURAN PENJUALAN & HET ---")
             for i, b in enumerate(daftar_barang):
-                het_info = f"[{b.aturan_penjualan.kode_program_komoditas}] HET Rp {b.aturan_penjualan.harga_eceran_tertinggi}" if b.aturan_penjualan else "Tidak Ada (Produk Umum)"
+                het_info = "Tidak Ada (Produk Umum)"
+                if b.aturan_penjualan:
+                    het_info = f"[{b.aturan_penjualan.kode_program_komoditas}] HET Rp {b.aturan_penjualan.harga_eceran_tertinggi}"
                 print(f" [{i+1}] {b.nama_barang} | Harga Dasar: Rp {b.harga_dasar} | Aturan: {het_info}")
             try:
                 idx = int(input("Pilih nomor barang: ").strip()) - 1
@@ -352,7 +393,10 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
                     periode = input("Periode kuota (HARIAN / MINGGUAN / BULANAN): ").strip().upper() or "HARIAN"
                     wajib_nik = input("Wajib verifikasi NIK 16 digit? (y/n): ").strip().lower() == "y"
                     kat_izin_str = input("Kategori sasaran diizinkan (pisahkan koma, mis. RUMAH_TANGGA,PETANI_SASARAN atau kosong): ").strip()
-                    kat_izin = [x.strip().upper() for x in kat_izin_str.split(",") if x.strip()]
+                    kat_izin = []
+                    for x in kat_izin_str.split(","):
+                        if x.strip():
+                            kat_izin.append(x.strip().upper())
 
                     aturan_baru = AturanPenjualan(
                         id_aturan=f"ATR-{datetime.now().strftime('%H%M%S')}",
@@ -391,6 +435,7 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
 
         elif pilih == "6":
             svc = LayananLaporan(daftar_transaksi, daftar_barang, daftar_aktivitas)
+            
             print("\n--- AUDIT RIWAYAT TRANSAKSI (SEMUA) ---")
             kunci = input("Cari kata kunci (nomor tx / pembeli / kasir, kosong=semua): ").strip()
             st_filter = input("Filter status (SELESAI / DIBATALKAN / DITOLAK, kosong=semua): ").strip()
@@ -414,7 +459,7 @@ def menu_admin(admin: Admin, users: dict, daftar_barang: list, daftar_kategori: 
 
 
 
-def menu_kasir(kasir: Kasir, daftar_barang: list, daftar_pembeli: list, daftar_transaksi: list):
+def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
     while True:
         print("\n========================================================")
         print(f"  MENU KASIR ({kasir.nama_lengkap} - Shift {kasir.shift_kerja})")
@@ -452,7 +497,7 @@ def menu_kasir(kasir: Kasir, daftar_barang: list, daftar_pembeli: list, daftar_t
                     nama_p = input("Nama Lengkap Pembeli: ").strip()
                     nik_p = input("NIK (16 digit numerik, kosongkan jika tidak ada): ").strip()
                     if nik_p and (not nik_p.isdigit() or len(nik_p) != 16):
-                        print("[Error] NFR-03: NIK harus berupa 16 digit numerik.")
+                        print("[Error] NIK harus berupa 16 digit numerik.")
                         continue
                     alamat_p = input("Alamat Domisili: ").strip()
                     pembeli_aktif = kasir.catat_data_pembeli(nama=nama_p, nik=nik_p or None, alamat=alamat_p)
@@ -470,7 +515,10 @@ def menu_kasir(kasir: Kasir, daftar_barang: list, daftar_pembeli: list, daftar_t
 
             while True:
                 print("\n--- DAFTAR BARANG AKTIF ---")
-                barang_aktif = [b for b in daftar_barang if b.status_aktif]
+                barang_aktif = []
+                for b in daftar_barang:
+                    if b.status_aktif:
+                        barang_aktif.append(b)
                 for idx, b in enumerate(barang_aktif):
                     prog = f" [{b.aturan_penjualan.kode_program_komoditas}]" if b.aturan_penjualan else ""
                     print(f" [{idx+1}] {b.nama_barang}{prog} | Stok: {b.stok_tersedia} {b.satuan} | Harga: Rp {b.dapatkan_harga_berlaku()}")
@@ -493,7 +541,7 @@ def menu_kasir(kasir: Kasir, daftar_barang: list, daftar_pembeli: list, daftar_t
                     brg = barang_aktif[idx_b]
                     jml = int(input(f"Masukkan jumlah beli ({brg.satuan}): ").strip())
 
-                    # Validasi umum berdasarkan sifat aturan penjualan (tanpa hardcode nama program)
+                    # Komoditas dengan syarat khusus tidak boleh dibeli oleh Pembeli Umum
                     if apakah_wajib_pembeli_terdaftar(brg.aturan_penjualan) and pembeli_aktif.tipe_pembeli_umum:
                         print(f"Komoditas {brg.aturan_penjualan.kode_program_komoditas} mewajibkan pembeli terdaftar (bukan Pembeli Umum).")
                         continue
@@ -507,7 +555,10 @@ def menu_kasir(kasir: Kasir, daftar_barang: list, daftar_pembeli: list, daftar_t
                             daftar_transaksi=daftar_transaksi
                         )
 
-                    item_existing = next((d for d in transaksi.daftar_detail if d.barang.kode_barang == brg.kode_barang), None)
+                    item_existing = None
+                    for d in transaksi.daftar_detail:
+                        if d.barang.kode_barang == brg.kode_barang:
+                            item_existing = d
                     if item_existing:
                         total_jml_baru = item_existing.jumlah_beli + jml
                         transaksi.hapus_item_barang(brg.kode_barang)
@@ -549,6 +600,9 @@ def menu_kasir(kasir: Kasir, daftar_barang: list, daftar_pembeli: list, daftar_t
                                 print("Transaksi dibatalkan.")
                                 break
 
+                            if not bayar_str.replace(".", "", 1).isdigit():
+                                print("Nominal harus berupa angka.")
+                                continue
                             nominal_bayar = Decimal(bayar_str)
                             pembayaran = transaksi.proses_pembayaran(nominal_bayar=nominal_bayar, metode="TUNAI")
                             transaksi.selesaikan_transaksi()
@@ -576,7 +630,7 @@ def menu_kasir(kasir: Kasir, daftar_barang: list, daftar_pembeli: list, daftar_t
                             print(f"[Gagal pembayaran] {e}")
 
         elif pilih == "2":
-            print("\n--- TAMBAH KUALIFIKASI KOMODITAS PEMBELI (FR-08) ---")
+            print("\n--- TAMBAH KUALIFIKASI KOMODITAS PEMBELI ---")
             if not daftar_pembeli:
                 print("[Info] Belum ada pembeli terdaftar.")
                 continue
@@ -586,11 +640,12 @@ def menu_kasir(kasir: Kasir, daftar_barang: list, daftar_pembeli: list, daftar_t
                 idx_p = int(input("Pilih nomor pembeli: ").strip()) - 1
                 if 0 <= idx_p < len(daftar_pembeli):
                     p = daftar_pembeli[idx_p]
-                    program_aktif = sorted({
-                        b.aturan_penjualan.kode_program_komoditas
-                        for b in daftar_barang
-                        if b.aturan_penjualan and b.aturan_penjualan.status_aktif
-                    })
+                    program_aktif = []
+                    for b in daftar_barang:
+                        if b.aturan_penjualan and b.aturan_penjualan.status_aktif:
+                            kode_program = b.aturan_penjualan.kode_program_komoditas
+                            if kode_program not in program_aktif:
+                                program_aktif.append(kode_program)
                     if program_aktif:
                         print(f"Program komoditas terdaftar saat ini: {', '.join(program_aktif)}")
                     prog = input("Kode Program Komoditas: ").strip().upper()
@@ -613,12 +668,14 @@ def menu_kasir(kasir: Kasir, daftar_barang: list, daftar_pembeli: list, daftar_t
 
         elif pilih == "3":
             print(f"\n--- RIWAYAT PENJUALAN KASIR: {kasir.nama_lengkap} ---")
-            tx_saya = [tx for tx in daftar_transaksi if tx.kasir.id_user == kasir.id_user]
-            if not tx_saya:
+            ada = False
+            for tx in daftar_transaksi:
+                if tx.kasir.id_user == kasir.id_user:
+                    ada = True
+                    print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | "
+                          f"Pembeli: {tx.pembeli.nama_pembeli} | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
+            if not ada:
                 print("Anda belum memproses transaksi apa pun.")
-            for tx in tx_saya:
-                print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | "
-                      f"Pembeli: {tx.pembeli.nama_pembeli} | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
 
         elif pilih == "4":
             kasir.logout()
@@ -629,13 +686,13 @@ def menu_kasir(kasir: Kasir, daftar_barang: list, daftar_pembeli: list, daftar_t
 
 
 
-def menu_petugas_gudang(petugas: PetugasGudang, daftar_barang: list, daftar_supplier: list, daftar_aktivitas: list):
+def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivitas):
     while True:
         cek_peringatan_stok_minimum(daftar_barang)
         print("\n===========================================")
         print(f"  MENU PETUGAS GUDANG ({petugas.nama_lengkap})")
         print("=============================================")
-        print("1. Catat barang sasuk dari supplier")
+        print("1. Catat barang masuk dari supplier")
         print("2. Catat barang keluar nonpenjualan")
         print("3. Penyesuaian stok / stock opname")
         print("4. Lihat Semua riwayat aktivitas persediaan")

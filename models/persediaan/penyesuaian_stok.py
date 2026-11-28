@@ -66,15 +66,13 @@ class PenyesuaianStok(AktivitasPersediaan):
 
     
     def validasi_aktivitas(self) -> bool:
-        """Valid bila stok fisik >= 0 dan alasan penyesuaian terisi (BR-10)."""
         if self.stok_fisik_hasil_opname < 0:
             return False
         if not self.alasan_penyesuaian:
             return False
         return True
 
-    def terapkan_perubahan_stok(self) -> None:
-        """Menyelaraskan stok aktual Barang dengan hasil opname fisik."""
+    def terapkan_perubahan_stok(self):
         self.__selisih_stok = self.stok_fisik_hasil_opname - self.barang.stok_tersedia
         self.jumlah_perubahan = self.__selisih_stok
         self.barang.sesuaikan_stok_aktual(
