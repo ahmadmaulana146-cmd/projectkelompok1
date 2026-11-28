@@ -115,12 +115,10 @@ class AktivitasPersediaan(ABC):
 
     @abstractmethod
     def validasi_aktivitas(self) -> bool:
-        
         pass
 
     @abstractmethod
     def terapkan_perubahan_stok(self) -> None:
-
         pass
 
 
