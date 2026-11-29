@@ -25,14 +25,14 @@ def _ui():
 def admin_kelola_pengguna(admin, users):
     ui = _ui()
     if ui.RICH_TERSEDIA and ui.console and Table:
-        tabel = Table(title="Daftar Pengguna Sistem", border_style="cyan")
+        tabel = Table(title="Daftar Pengguna Sistem", border_style="white")
         tabel.add_column("ID")
         tabel.add_column("Username", style="bold")
         tabel.add_column("Nama Lengkap")
         tabel.add_column("Peran")
         tabel.add_column("Status")
         for u in users.values():
-            st = "[green]AKTIF[/green]" if u.status_aktif else "[red]NONAKTIF[/red]"
+            st = "[green]AKTIF[/white]" if u.status_aktif else "[white]NONAKTIF[/white]"
             tabel.add_row(u.id_user, u.username, u.nama_lengkap, u.peran, st)
         ui.console.print(tabel)
     else:
@@ -105,7 +105,7 @@ def admin_kelola_barang(admin, daftar_barang, daftar_kategori):
         tabel.add_column("Program")
         tabel.add_column("Status")
         for b in daftar_barang:
-            st = "[green]AKTIF[/green]" if b.status_aktif else "[red]NONAKTIF[/red]"
+            st = "[white]AKTIF[/white]" if b.status_aktif else "[red]NONAKTIF[/red]"
             prog = b.aturan_penjualan.kode_program_komoditas if b.aturan_penjualan else "UMUM"
             kat = b.kategori.nama_kategori if b.kategori else "-"
             tabel.add_row(

@@ -92,6 +92,7 @@ def setup_initial_data():
         nik_terenkripsi="3374123456780001",
         tipe_pembeli_umum=False
     )
+
     pembeli_contoh.tambah_kualifikasi_komoditas(
         KualifikasiPembeli(
             id_kualifikasi="KUAL-001",
@@ -256,7 +257,7 @@ def cek_peringatan_stok_minimum(daftar_barang):
 
 def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, daftar_transaksi, daftar_aktivitas):
     while True:
-        print("\n========================================================")
+        print("\n======================================================")
         print(f"  MENU ADMIN ({admin.nama_lengkap})")
         print("========================================================")
         print("1. Kelola pengguna sistem ")
