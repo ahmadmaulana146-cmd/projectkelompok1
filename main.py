@@ -1,4 +1,5 @@
 from __future__ import annotations
+from getpass import getpass
 from tabulate import tabulate
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -758,7 +759,7 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
         tampilkan_menu_baru(kasir, pertama)
         pertama = False
         print("\n========================================================")
-        print(f"  MENU KASIR ({kasir.nama_lengkap} - Shift {kasir.shift_kerja})")
+        print(f"  MENU KASIR ({kasir.nama_lengkap} - Shift {kasir.shift_kerja})".center(60))
         print("========================================================")
         print("1. Transaksi Penjualan Baru")
         print("2. Daftarkan Kualifikasi Komoditas Pembeli")
@@ -768,7 +769,7 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
 
         if pilih == "1":
             bersihkan_layar()
-            print("\n--- LANGKAH 1: PILIH ATAU CATAT PEMBELI ---")
+            print("--- LANGKAH 1: PILIH ATAU CATAT PEMBELI ---")
             print(" [1] Pembeli Umum (Anonim tanpa NIK)")
             print(" [2] Pilih Pembeli Terdaftar")
             print(" [3] Catat Pembeli Baru")
@@ -1005,7 +1006,7 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
 
         elif pilih == "3":
             bersihkan_layar()
-            print(f"\n"+"--- RIWAYAT PENJUALAN KASIR: {kasir.nama_lengkap} ---".center(80))
+            print("\n"+f"--- RIWAYAT PENJUALAN KASIR: {kasir.nama_lengkap} ---".center(80))
             baris_transaksi = [
                 (
                     tx.nomor_transaksi,
@@ -1184,7 +1185,7 @@ def main():
             print("Berhasil keluar dari SIMIP Kopdes Merah Putih.")
             sys.exit(0)
 
-        password = input("Password : ").strip()
+        password = getpass("Password : ", echo_char="*").strip()
 
         user_obj = users.get(username)
         if user_obj and user_obj.login(username, password):
