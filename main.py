@@ -2,9 +2,10 @@ from __future__ import annotations
 from getpass import getpass
 from tabulate import tabulate
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import json
 import os
 import sys
@@ -21,6 +22,10 @@ from models.inventaris.barang import Barang
 from models.pembeli.pembeli import Pembeli
 from models.pembeli.kualifikasi_pembeli import KualifikasiPembeli
 from models.pembeli.aturan_penjualan import AturanPenjualan
+
+from models.persediaan.barang_masuk import BarangMasuk
+from models.persediaan.barang_keluar import BarangKeluar
+from models.persediaan.penyesuaian_stok import PenyesuaianStok
 
 from models.transaksi.layanan_laporan import LayananLaporan
 
@@ -201,7 +206,65 @@ def baca_master_data():
         return json.load(file)
 
 
-def muat_stok_barang(daftar_barang):
+def aktivitas_ke_json(aktivitas):
+    data = aktivitas.dapatkan_ringkasan_audit()
+    data["jenis"] = type(aktivitas).__name__
+    data["satuan"] = aktivitas.barang.satuan
+    data["harga_dasar"] = str(aktivitas.barang.harga_dasar)
+    if isinstance(aktivitas, BarangMasuk):
+        data["id_supplier"] = aktivitas.supplier.id_supplier
+        data["nama_supplier"] = aktivitas.supplier.nama_supplier
+        data["nomor_referensi_surat_jalan"] = aktivitas.nomor_referensi_surat_jalan
+        data["harga_beli_satuan"] = str(aktivitas.harga_beli_satuan)
+    elif isinstance(aktivitas, BarangKeluar):
+        data["jenis_keperluan_keluar"] = aktivitas.jenis_keperluan_keluar
+        data["penerima_internal"] = aktivitas.penerima_internal
+    elif isinstance(aktivitas, PenyesuaianStok):
+        data["alasan_penyesuaian"] = aktivitas.alasan_penyesuaian
+    return data
+
+
+def aktivitas_dari_json(data):
+    # Pakai salinan data saat mutasi terjadi untuk membangun catatan lama.
+    barang = Barang(
+        kode_barang=data["kode_barang"],
+        nama_barang=data["nama_barang"],
+        satuan=data["satuan"],
+        harga_dasar=Decimal(data["harga_dasar"]),
+        stok_tersedia=data["stok_sebelum"],
+        stok_minimum=0,
+    )
+    petugas = SimpleNamespace(id_user=data["id_petugas"], nama_lengkap=data["nama_petugas"])
+    catatan = data["catatan"]
+
+    if data["jenis"] == "BarangMasuk":
+        supplier = SimpleNamespace(
+            id_supplier=data["id_supplier"], nama_supplier=data["nama_supplier"]
+        )
+        aktivitas = BarangMasuk(
+            barang, petugas, supplier, data["jumlah_perubahan"],
+            data["nomor_referensi_surat_jalan"], Decimal(data["harga_beli_satuan"]), catatan,
+        )
+    elif data["jenis"] == "BarangKeluar":
+        aktivitas = BarangKeluar(
+            barang, petugas, data["jumlah_perubahan"],
+            data["jenis_keperluan_keluar"], data["penerima_internal"], catatan,
+        )
+    elif data["jenis"] == "PenyesuaianStok":
+        aktivitas = PenyesuaianStok(
+            barang, petugas, data["stok_sesudah"], data["alasan_penyesuaian"], catatan,
+        )
+    else:
+        raise ValueError(f"Jenis aktivitas persediaan tidak dikenal: {data['jenis']}")
+
+    aktivitas._id_aktivitas = data["id_aktivitas"]
+    aktivitas._waktu_aktivitas = datetime.fromisoformat(data["waktu_aktivitas"])
+    aktivitas.stok_sebelum = data["stok_sebelum"]
+    aktivitas.stok_sesudah = data["stok_sesudah"]
+    return aktivitas
+
+
+def muat_persediaan(daftar_barang, daftar_aktivitas):
     try:
         data = baca_master_data()
     except FileNotFoundError:
@@ -213,9 +276,12 @@ def muat_stok_barang(daftar_barang):
     for barang in daftar_barang:
         if barang.kode_barang in stok_per_kode:
             barang.stok_tersedia = stok_per_kode[barang.kode_barang]
+    daftar_aktivitas.extend(
+        aktivitas_dari_json(item) for item in data.get("aktivitas_persediaan", [])
+    )
 
 
-def simpan_stok_barang(daftar_barang):
+def simpan_persediaan(daftar_barang, daftar_aktivitas=None):
     try:
         data = baca_master_data()
         stok_per_kode = {
@@ -225,6 +291,11 @@ def simpan_stok_barang(daftar_barang):
             if item["kode_barang"] in stok_per_kode:
                 item["stok_tersedia"] = stok_per_kode[item["kode_barang"]]
 
+        if daftar_aktivitas is not None:
+            data["aktivitas_persediaan"] = [
+                aktivitas_ke_json(aktivitas) for aktivitas in daftar_aktivitas
+            ]
+
         with TemporaryDirectory(dir=FILE_MASTER_DATA.parent) as folder_sementara:
             file_sementara = Path(folder_sementara) / FILE_MASTER_DATA.name
             with file_sementara.open("w", encoding="utf-8") as file:
@@ -232,7 +303,14 @@ def simpan_stok_barang(daftar_barang):
                 file.write("\n")
             file_sementara.replace(FILE_MASTER_DATA)
     except (OSError, ValueError, KeyError, TypeError) as e:
-        print(f"[Error] Stok belum tersimpan ke {FILE_MASTER_DATA.name}: {e}")
+        print(f"[Error] Persediaan belum tersimpan ke {FILE_MASTER_DATA.name}: {e}")
+
+
+def simpan_mutasi(aktivitas, daftar_barang, daftar_aktivitas):
+    if aktivitas.stok_sebelum == aktivitas.stok_sesudah:
+        raise ValueError("Mutasi gagal diterapkan. Jumlah stok tidak berubah.")
+    daftar_aktivitas.append(aktivitas)
+    simpan_persediaan(daftar_barang, daftar_aktivitas)
 
 
 def cari_barang(daftar_barang, kode):
@@ -798,7 +876,7 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
 
 
 
-def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
+def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi, daftar_aktivitas=None):
     pertama = True
     while True:
         tampilkan_menu_baru(kasir, pertama)
@@ -985,7 +1063,7 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
                             daftar_transaksi.append(transaksi)
 
                             bersihkan_layar()
-                            simpan_stok_barang(daftar_barang)
+                            simpan_persediaan(daftar_barang, daftar_aktivitas)
                             print("\n" + "=" * 50)
                             print("       STRUK PEMBAYARAN - KOPDES MERAH PUTIH      ".center(50))
                             print("=" * 50)
@@ -1141,8 +1219,7 @@ def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivita
                     ket = input("Catatan tambahan: ").strip()
 
                     akt = petugas.catat_barang_masuk(brg, sup, jml, no_sj, harga_beli, ket)
-                    daftar_aktivitas.append(akt)
-                    simpan_stok_barang(daftar_barang)
+                    simpan_mutasi(akt, daftar_barang, daftar_aktivitas)
                     print(f"Barang masuk tercatat (ID: {akt.id_aktivitas}). Stok baru: {brg.stok_tersedia} {brg.satuan}.")
 
                 elif pilih == "2":
@@ -1157,8 +1234,7 @@ def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivita
                     ket = input("Catatan: ").strip()
 
                     akt = petugas.catat_barang_keluar(brg, jml, keperluan, penerima, ket)
-                    daftar_aktivitas.append(akt)
-                    simpan_stok_barang(daftar_barang)
+                    simpan_mutasi(akt, daftar_barang, daftar_aktivitas)
                     print(f"Barang keluar tercatat (ID: {akt.id_aktivitas}). Stok baru: {brg.stok_tersedia} {brg.satuan}.")
 
                 elif pilih == "3":
@@ -1172,8 +1248,7 @@ def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivita
                     ket = input("Catatan tambahan: ").strip()
 
                     akt = petugas.catat_penyesuaian_stok(brg, stok_fisik, alasan, ket)
-                    daftar_aktivitas.append(akt)
-                    simpan_stok_barang(daftar_barang)
+                    simpan_mutasi(akt, daftar_barang, daftar_aktivitas)
                     print(f"Stock opname tercatat (ID: {akt.id_aktivitas}). Selisih: {akt.selisih_stok:+d}. Stok akhir: {brg.stok_tersedia}.")
 
             except Exception as e:
@@ -1181,7 +1256,7 @@ def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivita
 
         elif pilih == "4":
             bersihkan_layar()
-            print("--- RIWAYAT AKTIVITAS PERSEDIAAN ---".center(60))
+            print("--- RIWAYAT AKTIVITAS PERSEDIAAN ---".center(120))
             if not daftar_aktivitas:
                 print("Belum ada riwayat mutasi gudang.")
             else:
@@ -1217,9 +1292,9 @@ def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivita
 def main():
     users, daftar_barang, daftar_supplier, daftar_kategori, daftar_transaksi, daftar_aktivitas, daftar_pembeli = setup_initial_data()
     try:
-        muat_stok_barang(daftar_barang)
-    except (OSError, ValueError, KeyError, TypeError) as e:
-        print(f"[Error] Gagal membaca stok dari {FILE_MASTER_DATA.name}: {e}")
+        muat_persediaan(daftar_barang, daftar_aktivitas)
+    except (OSError, ValueError, KeyError, TypeError, InvalidOperation) as e:
+        print(f"[Error] Gagal membaca persediaan dari {FILE_MASTER_DATA.name}: {e}")
         return
 
     while True:
@@ -1246,7 +1321,7 @@ def main():
             if isinstance(user_obj, Admin):
                 menu_admin(user_obj, users, daftar_barang, daftar_kategori, daftar_supplier, daftar_transaksi, daftar_aktivitas)
             elif isinstance(user_obj, Kasir):
-                menu_kasir(user_obj, daftar_barang, daftar_pembeli, daftar_transaksi)
+                menu_kasir(user_obj, daftar_barang, daftar_pembeli, daftar_transaksi, daftar_aktivitas)
             elif isinstance(user_obj, PetugasGudang):
                 menu_petugas_gudang(user_obj, daftar_barang, daftar_supplier, daftar_aktivitas)
         else:
