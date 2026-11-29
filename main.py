@@ -1,7 +1,8 @@
-
 from __future__ import annotations
+from tabulate import tabulate
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+import os
 import sys
 
 from models.pengguna.user import User
@@ -79,10 +80,10 @@ def setup_initial_data():
     ]
 
     users = {
-        "admin": Admin("U-01", "admin", User.hash_password("admin123"), "Administrator Koperasi"),
-        "kasir1": Kasir("U-02", "kasir1", User.hash_password("kasir123"), "Budi Santoso", "Pagi"),
-        "kasir2": Kasir("U-03", "kasir2", User.hash_password("kasir123"), "Ani Wijaya", "Siang"),
-        "gudang": PetugasGudang("U-04", "gudang", User.hash_password("gudang123"), "Siti Aminah")
+        "admin": Admin("U-01", "admin", User.hash_password("admin123"), "Maulana"),
+        "kasir1": Kasir("U-02", "kasir1", User.hash_password("kasir123"), "Rojaa", "Pagi"),
+        "kasir2": Kasir("U-03", "kasir2", User.hash_password("kasir123"), "Hana", "Siang"),
+        "gudang": PetugasGudang("U-04", "gudang", User.hash_password("gudang123"), "Wulan")
     }
 
     pembeli_contoh = Pembeli(
@@ -240,6 +241,90 @@ def hitung_akumulasi_kuota_pembeli(pembeli, kode_program, periode_kuota, daftar_
     return total_akumulasi
 
 
+def bersihkan_layar():
+    if sys.stdout.isatty():
+        if os.name == "nt":
+            os.system("cls")
+        else:
+            print("\033[2J\033[H", end="", flush=True)
+
+
+def tunggu_enter():
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        input("\nTekan Enter untuk melanjutkan...")
+
+
+def tampilkan_menu_baru(pengguna, pertama):
+    bersihkan_layar()
+    if pertama:
+        print(f"Selamat datang {pengguna.nama_lengkap}")
+        print(f"Peran: {pengguna.peran}")
+
+
+def cetak_tabel(baris, kolom, *, lebar_kolom=None, perataan_kolom=None):
+    print(tabulate(
+        baris,
+        headers=kolom,
+        tablefmt="grid",
+        disable_numparse=True,
+        maxcolwidths=lebar_kolom,
+        colalign=perataan_kolom,
+    ))
+
+
+def tampilkan_audit_transaksi(daftar_transaksi):
+    baris = [
+        (
+            tx.nomor_transaksi,
+            tx.waktu_transaksi.strftime("%Y-%m-%d %H:%M"),
+            tx.kasir.nama_lengkap,
+            tx.pembeli.nama_pembeli,
+            tx.pembeli.nik_tampil_masked or "-",
+            tx.status_transaksi,
+            f"Rp {tx.total_tagihan}",
+        )
+        for tx in daftar_transaksi
+    ]
+    cetak_tabel(
+        baris,
+        ("No. Transaksi", "Waktu", "Kasir", "Pembeli", "NIK Tersamar", "Status", "Total"),
+        lebar_kolom=(None, None, 18, 24, None, None, None),
+    )
+
+
+def tampilkan_audit_persediaan(daftar_aktivitas):
+    baris = []
+    for akt in daftar_aktivitas:
+        r = akt.dapatkan_ringkasan_audit()
+        baris.append((
+            r["id_aktivitas"],
+            akt.__class__.__name__,
+            r["kode_barang"],
+            r["nama_barang"],
+            f"{r['stok_sebelum']} -> {r['stok_sesudah']}",
+            f"{r['jumlah_perubahan']:+d}",
+            r["nama_petugas"],
+        ))
+    cetak_tabel(
+        baris,
+        ("ID Aktivitas", "Jenis Mutasi", "Kode", "Nama Barang", "Stok Awal -> Akhir", "Selisih", "Petugas"),
+        lebar_kolom=(None, 22, None, 22, None, None, 16),
+    )
+
+
+def tampilkan_rincian_belanja(daftar_detail):
+    baris = [
+        (d.barang.nama_barang, d.jumlah_beli, f"Rp {d.harga_satuan_saat_transaksi}", f"Rp {d.subtotal}")
+        for d in daftar_detail
+    ]
+    cetak_tabel(
+        baris,
+        ("Nama Barang", "Jumlah", "Harga Satuan", "Subtotal"),
+        lebar_kolom=(30, None, None, None),
+        perataan_kolom=("left", "right", "right", "right"),
+    )
+
+
 def cek_peringatan_stok_minimum(daftar_barang):
 
     barang_kritis = []
@@ -249,17 +334,23 @@ def cek_peringatan_stok_minimum(daftar_barang):
     if barang_kritis:
         print("\n" + "!" * 60)
         print("Segera lakukan pengadaan ulang:")
-        for b in barang_kritis:
-            print(f"   * [{b.kode_barang}] {b.nama_barang} -> Sisa: {b.stok_tersedia} {b.satuan} (Min: {b.stok_minimum})")
+        baris = [
+            (b.kode_barang, b.nama_barang, f"{b.stok_tersedia} {b.satuan}", b.stok_minimum)
+            for b in barang_kritis
+        ]
+        cetak_tabel(baris, ("Kode Barang", "Nama Barang", "Stok Tersedia", "Stok Minimum"))
         print("!" * 60)
     return barang_kritis
 
 
 def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, daftar_transaksi, daftar_aktivitas):
+    pertama = True
     while True:
-        print("\n======================================================")
-        print(f"  MENU ADMIN ({admin.nama_lengkap})")
-        print("========================================================")
+        tampilkan_menu_baru(admin, pertama)
+        pertama = False
+        print("="* 60)
+        print(f"  MENU ADMIN ({admin.nama_lengkap})".center(60))
+        print("="* 60)
         print("1. Kelola pengguna sistem ")
         print("2. Kelola master barang / tambah produk")
         print("3. Kelola kategori & supplier")
@@ -270,21 +361,30 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
         pilih = input("Pilih menu (1-7): ").strip()
 
         if pilih == "1":
+            bersihkan_layar()
             print("\n--- DAFTAR PENGGUNA ---")
-            for u in users.values():
-                st = "AKTIF" if u.status_aktif else "NONAKTIF"
-                print(f" - [{u.id_user}] {u.username} | {u.nama_lengkap} | Peran: {u.peran} | Status: {st}")
+            baris_pengguna = [
+                (u.id_user, u.username, u.nama_lengkap, u.peran, "AKTIF" if u.status_aktif else "NONAKTIF")
+                for u in users.values()
+            ]
+            cetak_tabel(baris_pengguna, ("ID Pengguna", "Username", "Nama Lengkap", "Peran", "Status"))
 
             aksi = input("\nAksi (tambah / ubah / aktifkan / nonaktifkan / kembali): ").strip().lower()
+            if aksi == "kembali":
+                continue
             try:
                 if aksi == "tambah":
+                    bersihkan_layar()
+                    print("\n--- TAMBAH PENGGUNA ---")
                     uname = input("Username baru: ").strip()
                     if uname in users:
                         print("Username sudah digunakan.")
+                        tunggu_enter()
                         continue
                     pw = input("Password (min 6 karakter): ").strip()
                     if len(pw) < 6:
                         print("Password minimal 6 karakter.")
+                        tunggu_enter()
                         continue
                     nama = input("Nama lengkap: ").strip()
                     peran = input("Peran (ADMIN / KASIR / PETUGAS_GUDANG): ").strip().upper()
@@ -299,6 +399,7 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                         u_baru = PetugasGudang(uid, uname, User.hash_password(pw), nama)
                     else:
                         print("Peran tidak valid.")
+                        tunggu_enter()
                         continue
 
                     admin.kelola_pengguna(u_baru, "tambah")
@@ -309,6 +410,8 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                     if uname not in users:
                         print("Username tidak ditemukan.")
                     else:
+                        bersihkan_layar()
+                        print(f"\n--- UBAH PENGGUNA: {uname} ---")
                         nama_baru = input(f"Nama lengkap baru ({users[uname].nama_lengkap}, Enter jika tetap): ").strip()
                         if nama_baru != "":
                             users[uname].nama_lengkap = nama_baru
@@ -327,23 +430,43 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                 print(f"[Error] {e}")
 
         elif pilih == "2":
-            print("\n--- DAFTAR MASTER BARANG ---")
+            bersihkan_layar()
+            print("--- DAFTAR MASTER BARANG ---".center(120))
+            baris_barang = []
             for b in daftar_barang:
                 st = "AKTIF" if b.status_aktif else "NONAKTIF"
                 prog = b.aturan_penjualan.kode_program_komoditas if b.aturan_penjualan else "UMUM"
                 kat = "-"
                 if b.kategori:
                     kat = b.kategori.nama_kategori
-                print(f" - [{b.kode_barang}] {b.nama_barang} | Kat: {kat} | "
-                      f"Dasar: Rp {b.harga_dasar} | Jual: Rp {b.dapatkan_harga_berlaku()} | Stok: {b.stok_tersedia} {b.satuan} | Program: {prog} | [{st}]")
+                baris_barang.append((
+                    b.kode_barang,
+                    b.nama_barang,
+                    kat,
+                    f"Rp {b.harga_dasar}",
+                    f"Rp {b.dapatkan_harga_berlaku()}",
+                    f"{b.stok_tersedia} {b.satuan}",
+                    prog,
+                    st,
+                ))
+            cetak_tabel(
+                baris_barang,
+                ("Kode", "Nama Barang", "Kategori", "Harga Dasar", "Harga Jual", "Stok", "Program", "Status"),
+                lebar_kolom=(None, 22, 20, None, None, None, 16, None),
+            )
 
             aksi = input("\nAksi (tambah / ubah / aktifkan / nonaktifkan / kembali): ").strip().lower()
+            if aksi == "kembali":
+                continue
             try:
                 if aksi == "tambah":
+                    bersihkan_layar()
+                    print("\n--- TAMBAH BARANG ---")
                     saran_kode = f"BRG-{len(daftar_barang)+1:03d}"
                     kode = input(f"Kode Barang unik (contoh {saran_kode}): ").strip().upper() or saran_kode
                     if cari_barang(daftar_barang, kode):
                         print("Kode barang sudah terdaftar.")
+                        tunggu_enter()
                         continue
                     nama = input("Nama Produk: ").strip()
                     satuan = input("Satuan (Pak/Pouch/Tabung/Kg/Sak/Pcs/dll): ").strip()
@@ -351,8 +474,8 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                     stok_min = int(input("Batas Stok Minimum: ").strip())
 
                     print("Pilih Kategori:")
-                    for i, k in enumerate(daftar_kategori):
-                        print(f" [{i+1}] {k.nama_kategori}")
+                    baris_kategori = [(no, k.nama_kategori) for no, k in enumerate(daftar_kategori, start=1)]
+                    cetak_tabel(baris_kategori, ("No.", "Nama Kategori"))
                     idx_k = int(input("Nomor kategori: ").strip()) - 1
                     kat_pilih = daftar_kategori[idx_k] if 0 <= idx_k < len(daftar_kategori) else None
 
@@ -367,7 +490,10 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                     brg = cari_barang(daftar_barang, kode)
                     if not brg:
                         print("Barang tidak ditemukan.")
+                        tunggu_enter()
                         continue
+                    bersihkan_layar()
+                    print(f"\n--- UBAH BARANG: {brg.nama_barang} ---")
                     brg.nama_barang = input(f"Nama baru ({brg.nama_barang}): ").strip() or brg.nama_barang
                     h_str = input(f"Harga dasar baru (Rp {brg.harga_dasar}, Enter jika tetap): ").strip()
                     if h_str:
@@ -392,16 +518,32 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                 print(f"[Error] {e}")
 
         elif pilih == "3":
-            print("\n==KATEGORI==\n")
-            for k in daftar_kategori:
-                print(f"[{k.id_kategori}] {k.nama_kategori}: {k.deskripsi}")
-            print("\n==SUPPLIER==")
-            for s in daftar_supplier:
-                print(f"[{s.id_supplier}] {s.nama_supplier} ({s.jenis_instansi}) | Telp: {s.kontak_telepon}")
+            bersihkan_layar()
+            print("=== KATEGORI ===".center(80))
+            baris_kategori = [(k.id_kategori, k.nama_kategori, k.deskripsi) for k in daftar_kategori]
+            cetak_tabel(
+                baris_kategori,
+                ("ID Kategori", "Nama Kategori", "Deskripsi"),
+                lebar_kolom=(None, 28, 45),
+            )
+            print("\n"+"=== SUPPLIER ===".center(80))
+            baris_supplier = [
+                (s.id_supplier, s.nama_supplier, s.jenis_instansi, s.kontak_telepon)
+                for s in daftar_supplier
+            ]
+            cetak_tabel(
+                baris_supplier,
+                ("ID Supplier", "Nama Supplier", "Jenis Instansi", "Telepon"),
+                lebar_kolom=(None, 28, 20, None),
+            )
 
             sub = input("\nTambah (tambah_kategori / tambah_supplier / ubah_kategori/ ubah_supplier/ kembali): ").strip().lower()
+            if sub == "kembali":
+                continue
             try:
                 if sub == "tambah_kategori":
+                    bersihkan_layar()
+                    print("\n--- TAMBAH KATEGORI ---")
                     kid = f"KAT-{len(daftar_kategori)+1:02d}"
                     knama = input("Nama Kategori: ").strip()
                     kdesk = input("Deskripsi: ").strip()
@@ -411,6 +553,8 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                     print("Kategori ditambahkan.")
 
                 elif sub == "tambah_supplier":
+                    bersihkan_layar()
+                    print("\n--- TAMBAH SUPPLIER ---")
                     sid = f"SUP-{len(daftar_supplier)+1:02d}"
                     snama = input("Nama Supplier: ").strip()
                     sjenis = input("Jenis Instansi (BUMN_BULOG / AGEN_PERTAMINA / DISTRIBUTOR_UMUM / dll): ").strip().upper()
@@ -426,6 +570,8 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                     ketemu = False
                     for k in daftar_kategori:
                         if k.id_kategori == id_kat:
+                            bersihkan_layar()
+                            print(f"\n--- UBAH KATEGORI: {k.nama_kategori} ---")
                             k.perbarui_info(input("Nama baru: ").strip(), input("Deskripsi baru: ").strip())
                             admin.kelola_kategori(k, "ubah")
                             print("Kategori diperbarui.")
@@ -438,6 +584,8 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                     ketemu = False
                     for s in daftar_supplier:
                         if s.id_supplier == id_sup:
+                            bersihkan_layar()
+                            print(f"\n--- UBAH SUPPLIER: {s.nama_supplier} ---")
                             s.perbarui_kontak(input("Telepon baru: ").strip(), input("Alamat baru: ").strip())
                             admin.kelola_supplier(s, "ubah")
                             print("Kontak supplier diperbarui.")
@@ -449,20 +597,36 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                 print(f"[Error] {e}")
 
         elif pilih == "4":
-            print("\n--- PENGATURAN ATURAN PENJUALAN & HET ---")
-            for i, b in enumerate(daftar_barang):
-                het_info = "Tidak Ada (Produk Umum)"
-                if b.aturan_penjualan:
-                    het_info = f"[{b.aturan_penjualan.kode_program_komoditas}] HET Rp {b.aturan_penjualan.harga_eceran_tertinggi}"
-                print(f" [{i+1}] {b.nama_barang} | Harga Dasar: Rp {b.harga_dasar} | Aturan: {het_info}")
+            bersihkan_layar()
+            print("--- PENGATURAN ATURAN PENJUALAN & HET ---".center(80))
+            baris_barang = []
+            for nomor, barang in enumerate(daftar_barang, start=1):
+                aturan = barang.aturan_penjualan
+                program = "Tidak Ada (Produk Umum)"
+                het = "-"
+                if aturan:
+                    program = aturan.kode_program_komoditas
+                    if aturan.harga_eceran_tertinggi is not None:
+                        het = f"Rp {aturan.harga_eceran_tertinggi}"
+                baris_barang.append((nomor, barang.nama_barang, f"Rp {barang.harga_dasar}", program, het))
+
+            cetak_tabel(
+                baris_barang,
+                ("No.", "Nama Barang", "Harga Dasar", "Aturan", "HET"),
+                lebar_kolom=(None, 28, None, 25, None),
+                perataan_kolom=("right", "left", "right", "left", "right"),
+            )
             try:
                 idx = int(input("Pilih nomor barang: ").strip()) - 1
                 if 0 <= idx < len(daftar_barang):
                     b = daftar_barang[idx]
+                    bersihkan_layar()
+                    print(f"\n--- ATURAN PENJUALAN: {b.nama_barang} ---")
                     mode_aturan = input("Aksi (atur / hapus_aturan): ").strip().lower() or "atur"
                     if mode_aturan == "hapus_aturan":
                         b.aturan_penjualan = None
                         print(f"Aturan khusus dicabut. {b.nama_barang} sekarang dijual sebagai produk umum.")
+                        tunggu_enter()
                         continue
 
                     prog = input("Kode Program Komoditas (mis. BERAS_SPHP / MINYAKITA / LPG_3KG / PUPUK_SUBSIDI): ").strip().upper()
@@ -497,23 +661,40 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                 print(f"[Error] {e}")
 
         elif pilih == "5":
+            bersihkan_layar()
             svc = LayananLaporan(daftar_transaksi, daftar_barang, daftar_aktivitas)
             hari_ini = date.today()
             awal_tahun = date(hari_ini.year, 1, 1)
             lap_jual = svc.hasilkan_laporan_penjualan(awal_tahun, hari_ini)
             print("\n================ LAPORAN PENJUALAN ================")
-            print(f"Periode          : {lap_jual['periode_awal']} s.d. {lap_jual['periode_akhir']}")
-            print(f"Transaksi selesai: {lap_jual['jumlah_transaksi']}")
-            print(f"Total Item terjual: {lap_jual['total_item_terjual']}")
-            print(f"Total omset      : Rp {lap_jual['total_omset']}")
+            cetak_tabel(
+                [
+                    ("Periode", f"{lap_jual['periode_awal']} s.d. {lap_jual['periode_akhir']}"),
+                    ("Transaksi Selesai", lap_jual["jumlah_transaksi"]),
+                    ("Total Item Terjual", lap_jual["total_item_terjual"]),
+                    ("Total Omset", f"Rp {lap_jual['total_omset']}"),
+                ],
+                ("Ringkasan", "Nilai"),
+            )
 
+            tunggu_enter()
+            bersihkan_layar()
             print("\n================ LAPORAN PERSEDIAAN ===============")
             hanya_kritis = input("Tampilkan hanya barang stok kritis? (y/n): ").strip().lower() == "y"
-            for st in svc.hasilkan_laporan_persediaan(hanya_kritis):
-                flag = " [STOK KRITIS <= MIN]" if st["status_kritis"] else ""
-                print(f" - [{st['kode_barang']}] {st['nama_barang']}: Stok={st['stok_tersedia']} {st['satuan']} (Min={st['stok_minimum']}){flag}")
+            baris_persediaan = [
+                (
+                    st["kode_barang"],
+                    st["nama_barang"],
+                    f"{st['stok_tersedia']} {st['satuan']}",
+                    st["stok_minimum"],
+                    "STOK KRITIS <= MIN" if st["status_kritis"] else "-",
+                )
+                for st in svc.hasilkan_laporan_persediaan(hanya_kritis)
+            ]
+            cetak_tabel(baris_persediaan, ("Kode Barang", "Nama Barang", "Stok Tersedia", "Stok Minimum", "Status"))
 
         elif pilih == "6":
+            bersihkan_layar()
             svc = LayananLaporan(daftar_transaksi, daftar_barang, daftar_aktivitas)
 
             print("\n--- AUDIT RIWAYAT TRANSAKSI (SEMUA) ---")
@@ -521,43 +702,37 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
                 print("[Info] Belum ada riwayat transaksi penjualan.")
             else:
                 print("Daftar transaksi tersedia:")
-                for tx in daftar_transaksi:
-                    print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | Kasir: {tx.kasir.nama_lengkap} | "
-                          f"Pembeli: {tx.pembeli.nama_pembeli} (NIK: {tx.pembeli.nik_tampil_masked or '-'}) | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
+                tampilkan_audit_transaksi(daftar_transaksi)
 
                 kunci = input("\nCari kata kunci (nomor tx / pembeli / kasir, kosong=lewati): ").strip()
                 st_filter = input("Filter status (SELESAI / DIBATALKAN / DITOLAK, kosong=semua): ").strip()
                 if kunci or st_filter:
                     hasil_tx = svc.cari_riwayat_transaksi(kunci, st_filter or None)
+                    bersihkan_layar()
                     print("\nHasil filter transaksi:")
                     if not hasil_tx:
                         print("[Info] Tidak ada transaksi yang cocok dengan filter.")
                     else:
-                        for tx in hasil_tx:
-                            print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | Kasir: {tx.kasir.nama_lengkap} | "
-                                  f"Pembeli: {tx.pembeli.nama_pembeli} (NIK: {tx.pembeli.nik_tampil_masked or '-'}) | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
+                        tampilkan_audit_transaksi(hasil_tx)
 
+            tunggu_enter()
+            bersihkan_layar()
             print("\n--- AUDIT RIWAYAT PERSEDIAAN (SEMUA) ---")
             if not daftar_aktivitas:
                 print("[Info] Belum ada riwayat mutasi stok persediaan.")
             else:
                 print("Daftar aktivitas persediaan tersedia:")
-                for akt in daftar_aktivitas:
-                    r = akt.dapatkan_ringkasan_audit()
-                    print(f" - [{r['id_aktivitas']}] {akt.__class__.__name__} | [{r['kode_barang']}] {r['nama_barang']} | "
-                          f"Stok: {r['stok_sebelum']} -> {r['stok_sesudah']} ({r['jumlah_perubahan']:+d}) | Petugas: {r['nama_petugas']}")
+                tampilkan_audit_persediaan(daftar_aktivitas)
 
                 kd_filter = input("\nFilter kode barang (kosong=lewati): ").strip()
                 if kd_filter:
                     hasil_akt = svc.cari_riwayat_persediaan(kd_filter, None)
+                    bersihkan_layar()
                     print("\nHasil filter persediaan:")
                     if not hasil_akt:
                         print("[Info] Tidak ada aktivitas persediaan yang cocok dengan filter.")
                     else:
-                        for akt in hasil_akt:
-                            r = akt.dapatkan_ringkasan_audit()
-                            print(f" - [{r['id_aktivitas']}] {akt.__class__.__name__} | [{r['kode_barang']}] {r['nama_barang']} | "
-                                  f"Stok: {r['stok_sebelum']} -> {r['stok_sesudah']} ({r['jumlah_perubahan']:+d}) | Petugas: {r['nama_petugas']}")
+                        tampilkan_audit_persediaan(hasil_akt)
 
         elif pilih == "7":
             admin.logout()
@@ -566,10 +741,15 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
         else:
             print("[Error] Pilihan tidak valid.")
 
+        tunggu_enter()
+
 
 
 def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
+    pertama = True
     while True:
+        tampilkan_menu_baru(kasir, pertama)
+        pertama = False
         print("\n========================================================")
         print(f"  MENU KASIR ({kasir.nama_lengkap} - Shift {kasir.shift_kerja})")
         print("========================================================")
@@ -580,6 +760,7 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
         pilih = input("Pilih menu (1-4): ").strip()
 
         if pilih == "1":
+            bersihkan_layar()
             print("\n--- LANGKAH 1: PILIH ATAU CATAT PEMBELI ---")
             print(" [1] Pembeli Umum (Anonim tanpa NIK)")
             print(" [2] Pilih Pembeli Terdaftar")
@@ -591,46 +772,76 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
                 if opsi_p == "1":
                     pembeli_aktif = kasir.catat_data_pembeli(nama="Pembeli Umum", nik=None, alamat="-")
                 elif opsi_p == "2":
+                    bersihkan_layar()
+                    print("\n--- PILIH PEMBELI TERDAFTAR ---")
                     if not daftar_pembeli:
                         print("Belum ada pembeli terdaftar.")
+                        tunggu_enter()
                         continue
-                    for idx, p in enumerate(daftar_pembeli):
-                        print(f" [{idx+1}] {p.nama_pembeli} | NIK: {p.nik_tampil_masked or 'Tidak Ada'} | Alamat: {p.alamat_domisili}")
+                    baris_pembeli = [
+                        (no, p.nama_pembeli, p.nik_tampil_masked or "Tidak Ada", p.alamat_domisili)
+                        for no, p in enumerate(daftar_pembeli, start=1)
+                    ]
+                    cetak_tabel(
+                        baris_pembeli,
+                        ("No.", "Nama Pembeli", "NIK Tersamar", "Alamat"),
+                        lebar_kolom=(None, 26, None, 38),
+                    )
                     idx_p = int(input("Pilih nomor pembeli: ").strip()) - 1
                     if 0 <= idx_p < len(daftar_pembeli):
                         pembeli_aktif = daftar_pembeli[idx_p]
                     else:
                         print("[Error] Nomor pembeli tidak valid.")
+                        tunggu_enter()
                         continue
                 elif opsi_p == "3":
+                    bersihkan_layar()
+                    print("\n--- CATAT PEMBELI BARU ---")
                     nama_p = input("Nama Lengkap Pembeli: ").strip()
                     nik_p = input("NIK (16 digit numerik, kosongkan jika tidak ada): ").strip()
                     if nik_p and (not nik_p.isdigit() or len(nik_p) != 16):
                         print("[Error] NIK harus berupa 16 digit numerik.")
+                        tunggu_enter()
                         continue
                     alamat_p = input("Alamat Domisili: ").strip()
                     pembeli_aktif = kasir.catat_data_pembeli(nama=nama_p, nik=nik_p or None, alamat=alamat_p)
                     daftar_pembeli.append(pembeli_aktif)
                     print(f"Pembeli terdaftar (NIK tersamar: {pembeli_aktif.nik_tampil_masked or '-'}).")
+                    tunggu_enter()
                 else:
                     print("[Error] Pilihan tidak valid.")
+                    tunggu_enter()
                     continue
             except Exception as e:
                 print(f"[Error] {e}")
+                tunggu_enter()
                 continue
 
             transaksi = kasir.buat_transaksi_baru(pembeli=pembeli_aktif)
-            print(f"\nDraft Transaksi dibuat: {transaksi.nomor_transaksi}")
 
             while True:
+                bersihkan_layar()
+                print(f"\nDraft Transaksi dibuat: {transaksi.nomor_transaksi}")
                 print("\n--- DAFTAR BARANG AKTIF ---")
                 barang_aktif = []
                 for b in daftar_barang:
                     if b.status_aktif:
                         barang_aktif.append(b)
-                for idx, b in enumerate(barang_aktif):
-                    prog = f" [{b.aturan_penjualan.kode_program_komoditas}]" if b.aturan_penjualan else ""
-                    print(f" [{idx+1}] {b.nama_barang}{prog} | Stok: {b.stok_tersedia} {b.satuan} | Harga: Rp {b.dapatkan_harga_berlaku()}")
+                baris_barang = [
+                    (
+                        no,
+                        b.nama_barang,
+                        b.aturan_penjualan.kode_program_komoditas if b.aturan_penjualan else "-",
+                        f"{b.stok_tersedia} {b.satuan}",
+                        f"Rp {b.dapatkan_harga_berlaku()}",
+                    )
+                    for no, b in enumerate(barang_aktif, start=1)
+                ]
+                cetak_tabel(
+                    baris_barang,
+                    ("No.", "Nama Barang", "Program", "Stok Tersedia", "Harga Jual"),
+                    lebar_kolom=(None, 28, 20, None, None),
+                )
 
                 pilih_b = input("\nPilih nomor barang (atau ketik 'bayar' / 'batal'): ").strip().lower()
                 if pilih_b == "bayar":
@@ -645,6 +856,7 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
                     idx_b = int(pilih_b) - 1
                     if not (0 <= idx_b < len(barang_aktif)):
                         print("[Error] Nomor barang tidak valid.")
+                        tunggu_enter()
                         continue
 
                     brg = barang_aktif[idx_b]
@@ -653,6 +865,7 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
                     # Komoditas dengan syarat khusus tidak boleh dibeli oleh Pembeli Umum
                     if apakah_wajib_pembeli_terdaftar(brg.aturan_penjualan) and pembeli_aktif.tipe_pembeli_umum:
                         print(f"Komoditas {brg.aturan_penjualan.kode_program_komoditas} mewajibkan pembeli terdaftar (bukan Pembeli Umum).")
+                        tunggu_enter()
                         continue
 
                     akumulasi = 0
@@ -688,16 +901,17 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
 
                 except ValueError as e:
                     print(f"Input tidak valid: {e}")
+                tunggu_enter()
 
             if transaksi.status_transaksi == "DRAFT":
+                bersihkan_layar()
                 if len(transaksi.daftar_detail) == 0:
                     transaksi.batalkan_transaksi("Keranjang belanja kosong.")
                     daftar_transaksi.append(transaksi)
                     print("Keranjang kosong, transaksi dibatalkan otomatis.")
                 else:
                     print("\n================ RINGKASAN TAGIHAN ================")
-                    for d in transaksi.daftar_detail:
-                        print(f" - {d.barang.nama_barang} ({d.jumlah_beli} x Rp {d.harga_satuan_saat_transaksi}) = Rp {d.subtotal}")
+                    tampilkan_rincian_belanja(transaksi.daftar_detail)
                     print(f"TOTAL TAGIHAN: Rp {transaksi.total_tagihan}")
 
                     while True:
@@ -717,17 +931,17 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
                             transaksi.selesaikan_transaksi()
                             daftar_transaksi.append(transaksi)
 
+                            bersihkan_layar()
                             print("\n" + "=" * 50)
-                            print("       STRUK PEMBAYARAN - KOPDES MERAH PUTIH      ")
+                            print("       STRUK PEMBAYARAN - KOPDES MERAH PUTIH      ".center(50))
                             print("=" * 50)
                             print(f"No. transaksi : {transaksi.nomor_transaksi}")
                             print(f"Waktu         : {transaksi.waktu_transaksi.strftime('%Y-%m-%d %H:%M:%S')}")
                             print(f"Kasir         : {kasir.nama_lengkap}")
                             print(f"Pembeli       : {pembeli_aktif.nama_pembeli} ({pembeli_aktif.nik_tampil_masked or 'Umum'})")
-                            print("-" * 50)
-                            for d in transaksi.daftar_detail:
-                                print(f"{d.barang.nama_barang} x{d.jumlah_beli} @Rp {d.harga_satuan_saat_transaksi} = Rp {d.subtotal}")
-                            print("-" * 50)
+                            print()
+                            tampilkan_rincian_belanja(transaksi.daftar_detail)
+                            print()
                             print(f"Total tagihan : Rp {transaksi.total_tagihan}")
                             print(f"Tunai dibayar : Rp {pembayaran.nominal_dibayar}")
                             print(f"Kembalian     : Rp {pembayaran.nominal_kembalian}")
@@ -739,16 +953,23 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
                             print(f"[Gagal pembayaran] {e}")
 
         elif pilih == "2":
-            print("\n--- TAMBAH KUALIFIKASI KOMODITAS PEMBELI ---")
+            bersihkan_layar()
+            print("\n"+"--- TAMBAH KUALIFIKASI KOMODITAS PEMBELI ---".center(80))
             if not daftar_pembeli:
                 print("[Info] Belum ada pembeli terdaftar.")
+                tunggu_enter()
                 continue
-            for idx, p in enumerate(daftar_pembeli):
-                print(f" [{idx+1}] {p.nama_pembeli} | NIK: {p.nik_tampil_masked or '-'}")
+            baris_pembeli = [
+                (no, p.nama_pembeli, p.nik_tampil_masked or "-")
+                for no, p in enumerate(daftar_pembeli, start=1)
+            ]
+            cetak_tabel(baris_pembeli, ("No.", "Nama Pembeli", "NIK Tersamar"))
             try:
                 idx_p = int(input("Pilih nomor pembeli: ").strip()) - 1
                 if 0 <= idx_p < len(daftar_pembeli):
                     p = daftar_pembeli[idx_p]
+                    bersihkan_layar()
+                    print(f"\n--- KUALIFIKASI PEMBELI: {p.nama_pembeli} ---")
                     program_aktif = []
                     for b in daftar_barang:
                         if b.aturan_penjualan and b.aturan_penjualan.status_aktif:
@@ -776,14 +997,26 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
                 print(f"[Error] {e}")
 
         elif pilih == "3":
-            print(f"\n--- RIWAYAT PENJUALAN KASIR: {kasir.nama_lengkap} ---")
-            ada = False
-            for tx in daftar_transaksi:
-                if tx.kasir.id_user == kasir.id_user:
-                    ada = True
-                    print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | "
-                          f"Pembeli: {tx.pembeli.nama_pembeli} | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
-            if not ada:
+            bersihkan_layar()
+            print(f"\n"+"--- RIWAYAT PENJUALAN KASIR: {kasir.nama_lengkap} ---".center(80))
+            baris_transaksi = [
+                (
+                    tx.nomor_transaksi,
+                    tx.waktu_transaksi.strftime("%Y-%m-%d %H:%M"),
+                    tx.pembeli.nama_pembeli,
+                    tx.status_transaksi,
+                    f"Rp {tx.total_tagihan}",
+                )
+                for tx in daftar_transaksi
+                if tx.kasir.id_user == kasir.id_user
+            ]
+            if baris_transaksi:
+                cetak_tabel(
+                    baris_transaksi,
+                    ("No. Transaksi", "Waktu", "Pembeli", "Status", "Total"),
+                    lebar_kolom=(None, None, 26, None, None),
+                )
+            else:
                 print("Anda belum memproses transaksi apa pun.")
 
         elif pilih == "4":
@@ -793,14 +1026,19 @@ def menu_kasir(kasir, daftar_barang, daftar_pembeli, daftar_transaksi):
         else:
             print("Pilihan tidak valid.")
 
+        tunggu_enter()
+
 
 
 def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivitas):
+    pertama = True
     while True:
+        tampilkan_menu_baru(petugas, pertama)
+        pertama = False
         cek_peringatan_stok_minimum(daftar_barang)
-        print("\n===========================================")
-        print(f"  MENU PETUGAS GUDANG ({petugas.nama_lengkap})")
-        print("=============================================")
+        print("="*60)
+        print(f"  MENU PETUGAS GUDANG ({petugas.nama_lengkap})".center(60))
+        print("="*60)
         print("1. Catat barang masuk dari supplier")
         print("2. Catat barang keluar nonpenjualan")
         print("3. Penyesuaian stok / stock opname")
@@ -809,26 +1047,38 @@ def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivita
         pilih = input("Pilih menu (1-5): ").strip()
 
         if pilih in ("1", "2", "3"):
+            bersihkan_layar()
             if not daftar_barang:
                 print("Master barang kosong.")
+                tunggu_enter()
                 continue
             print("\n--- PILIH BARANG ---")
-            for idx, b in enumerate(daftar_barang):
-                print(f" [{idx+1}] [{b.kode_barang}] {b.nama_barang} | Stok Saat Ini: {b.stok_tersedia} {b.satuan}")
+            baris_barang = [
+                (no, b.kode_barang, b.nama_barang, f"{b.stok_tersedia} {b.satuan}")
+                for no, b in enumerate(daftar_barang, start=1)
+            ]
+            cetak_tabel(baris_barang, ("No.", "Kode Barang", "Nama Barang", "Stok Saat Ini"))
             try:
                 idx_b = int(input("Pilih nomor barang: ").strip()) - 1
                 if not (0 <= idx_b < len(daftar_barang)):
                     print("Nomor barang tidak valid.")
+                    tunggu_enter()
                     continue
                 brg = daftar_barang[idx_b]
 
+                bersihkan_layar()
+                print(f"\nBarang: [{brg.kode_barang}] {brg.nama_barang}")
                 if pilih == "1":
                     print("\n--- FORM BARANG MASUK ---")
-                    for i, s in enumerate(daftar_supplier):
-                        print(f" [{i+1}] {s.nama_supplier} ({s.jenis_instansi})")
+                    baris_supplier = [
+                        (no, s.nama_supplier, s.jenis_instansi)
+                        for no, s in enumerate(daftar_supplier, start=1)
+                    ]
+                    cetak_tabel(baris_supplier, ("No.", "Nama Supplier", "Jenis Instansi"))
                     idx_s = int(input("Pilih nomor supplier: ").strip()) - 1
                     if not (0 <= idx_s < len(daftar_supplier)):
                         print("Supplier tidak valid.")
+                        tunggu_enter()
                         continue
                     sup = daftar_supplier[idx_s]
                     jml = int(input(f"Jumlah masuk ({brg.satuan}): ").strip())
@@ -846,6 +1096,7 @@ def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivita
                     keperluan = input("Keperluan (RUSAK / KEDALUWARSA / KEBUTUHAN_INTERNAL): ").strip().upper()
                     if keperluan not in ("RUSAK", "KEDALUWARSA", "KEBUTUHAN_INTERNAL"):
                         print("Jenis keperluan harus RUSAK, KEDALUWARSA, atau KEBUTUHAN_INTERNAL.")
+                        tunggu_enter()
                         continue
                     penerima = input("Nama penerima / penanggung jawab: ").strip()
                     ket = input("Catatan: ").strip()
@@ -859,6 +1110,7 @@ def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivita
                     stok_fisik = int(input(f"Masukkan stok fisik hasil hitung aktual ({brg.satuan}): ").strip())
                     if stok_fisik == brg.stok_tersedia:
                         print("Stok fisik sama dengan stok sistem (selisih 0). Penyesuaian dibatalkan.")
+                        tunggu_enter()
                         continue
                     alasan = input("Alasan penyesuaian stok (wajib diisi): ").strip()
                     ket = input("Catatan tambahan: ").strip()
@@ -871,14 +1123,29 @@ def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivita
                 print(f"[Error] {e}")
 
         elif pilih == "4":
-            print("\n--- RIWAYAT AKTIVITAS PERSEDIAAN (BACA SAJA) ---")
+            bersihkan_layar()
+            print("--- RIWAYAT AKTIVITAS PERSEDIAAN ---".center(60))
             if not daftar_aktivitas:
                 print("Belum ada riwayat mutasi gudang.")
-            for akt in daftar_aktivitas:
-                r = akt.dapatkan_ringkasan_audit()
-                print(f" - [{r['id_aktivitas']}] {r['waktu_aktivitas'][:19]} | {akt.__class__.__name__} | "
-                      f"{r['nama_barang']} | {r['stok_sebelum']} -> {r['stok_sesudah']} ({r['jumlah_perubahan']:+d}) | "
-                      f"Petugas: {r['nama_petugas']} | Ket: {r['catatan']}")
+            else:
+                baris_aktivitas = []
+                for akt in daftar_aktivitas:
+                    r = akt.dapatkan_ringkasan_audit()
+                    baris_aktivitas.append((
+                        r["id_aktivitas"],
+                        r["waktu_aktivitas"][:19],
+                        akt.__class__.__name__,
+                        r["nama_barang"],
+                        f"{r['stok_sebelum']} -> {r['stok_sesudah']}",
+                        f"{r['jumlah_perubahan']:+d}",
+                        r["nama_petugas"],
+                        r["catatan"],
+                    ))
+                cetak_tabel(
+                    baris_aktivitas,
+                    ("ID Aktivitas", "Waktu", "Jenis Mutasi", "Barang", "Awal -> Akhir", "Selisih", "Petugas", "Catatan"),
+                    lebar_kolom=(None, None, 20, 20, None, None, 16, 24),
+                )
 
         elif pilih == "5":
             petugas.logout()
@@ -887,19 +1154,22 @@ def menu_petugas_gudang(petugas, daftar_barang, daftar_supplier, daftar_aktivita
         else:
             print("Pilihan tidak valid.")
 
+        tunggu_enter()
+
 
 def main():
     users, daftar_barang, daftar_supplier, daftar_kategori, daftar_transaksi, daftar_aktivitas, daftar_pembeli = setup_initial_data()
 
     while True:
-        print("\n====================================")
-        print("   SIMIP - KOPERASI DESA MERAH PUTIH ")
-        print("======================================")
-        print("Akun Bawaan Demo:")
-        print(" - Admin          : admin  / admin123")
-        print(" - Kasir 1        : kasir1 / kasir123")
-        print(" - Kasir 2        : kasir2 / kasir123")
-        print(" - Petugas Gudang : gudang / gudang123")
+        bersihkan_layar()
+        print("="*60)
+        print("SIMIP - KOPERASI DESA MERAH PUTIH".center(60))
+        print("="*60)
+        print("\nUser yang harus Anda gunakan:")
+        cetak_tabel(
+            [("Admin", "admin"), ("Kasir 1", "kasir1"), ("Kasir 2", "kasir2"), ("Petugas Gudang", "gudang")],
+            ("Akun", "Username"),
+        )
         print("Ketik 'keluar' pada Username untuk menghentikan program.")
 
         username = input("\nUsername : ").strip()
@@ -911,7 +1181,6 @@ def main():
 
         user_obj = users.get(username)
         if user_obj and user_obj.login(username, password):
-            print(f"\nSelamat datang, {user_obj.nama_lengkap} (Peran: {user_obj.peran})")
             if isinstance(user_obj, Admin):
                 menu_admin(user_obj, users, daftar_barang, daftar_kategori, daftar_supplier, daftar_transaksi, daftar_aktivitas)
             elif isinstance(user_obj, Kasir):
@@ -920,6 +1189,7 @@ def main():
                 menu_petugas_gudang(user_obj, daftar_barang, daftar_supplier, daftar_aktivitas)
         else:
             print("Username/password salah atau akun dalam status NONAKTIF")
+        tunggu_enter()
 
 
 if __name__ == "__main__":
