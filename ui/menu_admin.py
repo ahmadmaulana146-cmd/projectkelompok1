@@ -333,18 +333,47 @@ def admin_laporan_dan_audit(daftar_transaksi, daftar_barang, daftar_aktivitas, m
                 print(f" - [{st['kode_barang']}] {st['nama_barang']}: Stok={st['stok_tersedia']} {st['satuan']} (Min={st['stok_minimum']}){flag}")
     else:
         print("\n--- AUDIT RIWAYAT TRANSAKSI (SEMUA) ---")
-        kunci = ui.baca_input("Cari kata kunci (nomor tx / pembeli / kasir, kosong=semua)")
-        st_filter = ui.baca_input("Filter status (SELESAI / DIBATALKAN / DITOLAK, kosong=semua)")
-        for tx in svc.cari_riwayat_transaksi(kunci, st_filter or None):
-            print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | Kasir: {tx.kasir.nama_lengkap} | "
-                  f"Pembeli: {tx.pembeli.nama_pembeli} (NIK: {tx.pembeli.nik_tampil_masked or '-'}) | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
+        if not daftar_transaksi:
+            ui.cetak_pesan("Belum ada riwayat transaksi penjualan.", "info")
+        else:
+            print("Daftar transaksi tersedia:")
+            for tx in daftar_transaksi:
+                print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | Kasir: {tx.kasir.nama_lengkap} | "
+                      f"Pembeli: {tx.pembeli.nama_pembeli} (NIK: {tx.pembeli.nik_tampil_masked or '-'}) | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
+
+            kunci = ui.baca_input("\nCari kata kunci (nomor tx / pembeli / kasir, kosong=lewati): ")
+            st_filter = ui.baca_input("Filter status (SELESAI / DIBATALKAN / DITOLAK, kosong=semua): ")
+            if kunci or st_filter:
+                hasil_tx = svc.cari_riwayat_transaksi(kunci, st_filter or None)
+                print("\nHasil filter transaksi:")
+                if not hasil_tx:
+                    ui.cetak_pesan("Tidak ada transaksi yang cocok dengan filter.", "info")
+                else:
+                    for tx in hasil_tx:
+                        print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | Kasir: {tx.kasir.nama_lengkap} | "
+                              f"Pembeli: {tx.pembeli.nama_pembeli} (NIK: {tx.pembeli.nik_tampil_masked or '-'}) | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
 
         print("\n--- AUDIT RIWAYAT PERSEDIAAN (SEMUA) ---")
-        kd_filter = ui.baca_input("Filter kode barang (kosong=semua)")
-        for akt in svc.cari_riwayat_persediaan(kd_filter or None, None):
-            r = akt.dapatkan_ringkasan_audit()
-            print(f" - [{r['id_aktivitas']}] {akt.__class__.__name__} | {r['nama_barang']} | "
-                  f"Stok: {r['stok_sebelum']} -> {r['stok_sesudah']} ({r['jumlah_perubahan']:+d}) | Petugas: {r['nama_petugas']}")
+        if not daftar_aktivitas:
+            ui.cetak_pesan("Belum ada riwayat mutasi stok persediaan.", "info")
+        else:
+            print("Daftar aktivitas persediaan tersedia:")
+            for akt in daftar_aktivitas:
+                r = akt.dapatkan_ringkasan_audit()
+                print(f" - [{r['id_aktivitas']}] {akt.__class__.__name__} | [{r['kode_barang']}] {r['nama_barang']} | "
+                      f"Stok: {r['stok_sebelum']} -> {r['stok_sesudah']} ({r['jumlah_perubahan']:+d}) | Petugas: {r['nama_petugas']}")
+
+            kd_filter = ui.baca_input("\nFilter kode barang (kosong=lewati): ")
+            if kd_filter:
+                hasil_akt = svc.cari_riwayat_persediaan(kd_filter, None)
+                print("\nHasil filter persediaan:")
+                if not hasil_akt:
+                    ui.cetak_pesan("Tidak ada aktivitas persediaan yang cocok dengan filter.", "info")
+                else:
+                    for akt in hasil_akt:
+                        r = akt.dapatkan_ringkasan_audit()
+                        print(f" - [{r['id_aktivitas']}] {akt.__class__.__name__} | [{r['kode_barang']}] {r['nama_barang']} | "
+                              f"Stok: {r['stok_sebelum']} -> {r['stok_sesudah']} ({r['jumlah_perubahan']:+d}) | Petugas: {r['nama_petugas']}")
 
 
 def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, daftar_transaksi, daftar_aktivitas):

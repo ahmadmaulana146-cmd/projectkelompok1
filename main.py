@@ -72,10 +72,10 @@ def setup_initial_data():
     )
 
     daftar_barang = [
-        Barang("BRG-001", "Beras SPHP 5kg", "Pak", Decimal("60000"), 30, 5, True, kat_sembako, aturan_sphp),
-        Barang("BRG-002", "Minyakita 1 Liter", "Pouch", Decimal("15500"), 40, 10, True, kat_sembako, aturan_minyakita),
-        Barang("BRG-003", "LPG Tabung 3 Kg", "Tabung", Decimal("17500"), 15, 5, True, kat_energi, aturan_lpg),
-        Barang("BRG-004", "Gula Pasir Kemasan 1kg", "Kg", Decimal("16500"), 20, 5, True, kat_umum, None),
+        Barang("BRG-001", "Beras SPHP 5kg", "Pak", Decimal("60000"), 45, 5, True, kat_sembako, aturan_sphp),
+        Barang("BRG-002", "Minyakita 1 Liter", "Pouch", Decimal("15500"), 55, 10, True, kat_sembako, aturan_minyakita),
+        Barang("BRG-003", "LPG Tabung 3 Kg", "Tabung", Decimal("17500"), 22, 5, True, kat_energi, aturan_lpg),
+        Barang("BRG-004", "Gula Pasir Kemasan 1kg", "Kg", Decimal("16500"), 35, 5, True, kat_umum, None),
     ]
 
     users = {
@@ -103,14 +103,87 @@ def setup_initial_data():
         )
     )
 
+    pembeli_2 = Pembeli(
+        id_pembeli="CUST-002",
+        nama_pembeli="Dewi Lestari (Warung)",
+        alamat_domisili="Dusun Krajan RT 03/02, Desa Merah Putih",
+        nik_terenkripsi="3374123456780002",
+        tipe_pembeli_umum=False
+    )
+    pembeli_2.tambah_kualifikasi_komoditas(
+        KualifikasiPembeli(
+            id_kualifikasi="KUAL-002",
+            kode_program_komoditas="LPG_3KG",
+            kategori_sasaran="USAHA_MIKRO",
+            nomor_dokumen_pendukung="NIB-UMKM-2026002",
+            status_verifikasi=True,
+            tanggal_berlaku_sampai=date.today() + timedelta(days=365)
+        )
+    )
+
+    pembeli_3 = Pembeli(
+        id_pembeli="CUST-003",
+        nama_pembeli="Hendra Wijaya",
+        alamat_domisili="Jl. Melati No. 5, Desa Merah Putih",
+        nik_terenkripsi="3374123456780003",
+        tipe_pembeli_umum=False
+    )
+    pembeli_3.tambah_kualifikasi_komoditas(
+        KualifikasiPembeli(
+            id_kualifikasi="KUAL-003",
+            kode_program_komoditas="LPG_3KG",
+            kategori_sasaran="PETANI_SASARAN",
+            nomor_dokumen_pendukung="KT-33740003",
+            status_verifikasi=True,
+            tanggal_berlaku_sampai=date.today() + timedelta(days=365)
+        )
+    )
+
+    pembeli_umum = Pembeli(
+        id_pembeli="CUST-UMUM",
+        nama_pembeli="Pembeli Umum",
+        alamat_domisili="-",
+        nik_terenkripsi=None,
+        tipe_pembeli_umum=True
+    )
+
+    daftar_pembeli = [pembeli_contoh, pembeli_2, pembeli_3]
+    daftar_transaksi = []
+
+    kasir1 = users["kasir1"]
+    kasir2 = users["kasir2"]
+    skenario_tx = [
+        (kasir1, pembeli_contoh, [(daftar_barang[0], 2), (daftar_barang[2], 1)], Decimal("150000"), "TUNAI", "SELESAI"),
+        (kasir1, pembeli_umum, [(daftar_barang[0], 1), (daftar_barang[3], 2)], Decimal("100000"), "TUNAI", "SELESAI"),
+        (kasir1, pembeli_2, [(daftar_barang[2], 2), (daftar_barang[1], 3)], Decimal("100000"), "QRIS", "SELESAI"),
+        (kasir2, pembeli_umum, [(daftar_barang[3], 3)], Decimal("50000"), "TUNAI", "SELESAI"),
+        (kasir2, pembeli_3, [(daftar_barang[0], 3), (daftar_barang[1], 2), (daftar_barang[2], 1)], Decimal("250000"), "TUNAI", "SELESAI"),
+        (kasir1, pembeli_contoh, [(daftar_barang[1], 4), (daftar_barang[3], 2)], Decimal("100000"), "TRANSFER", "SELESAI"),
+        (kasir2, pembeli_umum, [(daftar_barang[0], 2)], Decimal("120000"), "TUNAI", "SELESAI"),
+        (kasir2, pembeli_2, [(daftar_barang[2], 2), (daftar_barang[3], 5)], Decimal("120000"), "TUNAI", "SELESAI"),
+        (kasir1, pembeli_3, [(daftar_barang[1], 5), (daftar_barang[3], 2)], Decimal("120000"), "QRIS", "SELESAI"),
+        (kasir2, pembeli_umum, [(daftar_barang[0], 1), (daftar_barang[1], 1)], Decimal("0"), "TUNAI", "DIBATALKAN"),
+    ]
+
+    for k_tx, p_tx, items, bayar, metode, status_akhir in skenario_tx:
+        tx = k_tx.buat_transaksi_baru(p_tx)
+        for brg_tx, jml_tx in items:
+            tx.tambah_item_barang(brg_tx, jml_tx)
+        if status_akhir == "SELESAI":
+            tx.proses_pembayaran(bayar, metode)
+            tx.selesaikan_transaksi()
+        else:
+            tx.batalkan_transaksi("Pembeli membatalkan pesanan di kasir.")
+        daftar_transaksi.append(tx)
+
     return (
         users,
         daftar_barang,
         [sup_bulog, sup_pertamina, sup_umum],
         [kat_sembako, kat_energi, kat_umum],
+        daftar_transaksi,
         [],
-        [],
-        [pembeli_contoh],
+        daftar_pembeli,
     )
 
 
@@ -443,18 +516,47 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
             svc = LayananLaporan(daftar_transaksi, daftar_barang, daftar_aktivitas)
 
             print("\n--- AUDIT RIWAYAT TRANSAKSI (SEMUA) ---")
-            kunci = input("Cari kata kunci (nomor tx / pembeli / kasir, kosong=semua): ").strip()
-            st_filter = input("Filter status (SELESAI / DIBATALKAN / DITOLAK, kosong=semua): ").strip()
-            for tx in svc.cari_riwayat_transaksi(kunci, st_filter or None):
-                print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | Kasir: {tx.kasir.nama_lengkap} | "
-                      f"Pembeli: {tx.pembeli.nama_pembeli} (NIK: {tx.pembeli.nik_tampil_masked or '-'}) | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
+            if not daftar_transaksi:
+                print("[Info] Belum ada riwayat transaksi penjualan.")
+            else:
+                print("Daftar transaksi tersedia:")
+                for tx in daftar_transaksi:
+                    print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | Kasir: {tx.kasir.nama_lengkap} | "
+                          f"Pembeli: {tx.pembeli.nama_pembeli} (NIK: {tx.pembeli.nik_tampil_masked or '-'}) | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
+
+                kunci = input("\nCari kata kunci (nomor tx / pembeli / kasir, kosong=lewati): ").strip()
+                st_filter = input("Filter status (SELESAI / DIBATALKAN / DITOLAK, kosong=semua): ").strip()
+                if kunci or st_filter:
+                    hasil_tx = svc.cari_riwayat_transaksi(kunci, st_filter or None)
+                    print("\nHasil filter transaksi:")
+                    if not hasil_tx:
+                        print("[Info] Tidak ada transaksi yang cocok dengan filter.")
+                    else:
+                        for tx in hasil_tx:
+                            print(f" - [{tx.nomor_transaksi}] {tx.waktu_transaksi.strftime('%Y-%m-%d %H:%M')} | Kasir: {tx.kasir.nama_lengkap} | "
+                                  f"Pembeli: {tx.pembeli.nama_pembeli} (NIK: {tx.pembeli.nik_tampil_masked or '-'}) | Status: {tx.status_transaksi} | Total: Rp {tx.total_tagihan}")
 
             print("\n--- AUDIT RIWAYAT PERSEDIAAN (SEMUA) ---")
-            kd_filter = input("Filter kode barang (kosong=semua): ").strip()
-            for akt in svc.cari_riwayat_persediaan(kd_filter or None, None):
-                r = akt.dapatkan_ringkasan_audit()
-                print(f" - [{r['id_aktivitas']}] {akt.__class__.__name__} | {r['nama_barang']} | "
-                      f"Stok: {r['stok_sebelum']} -> {r['stok_sesudah']} ({r['jumlah_perubahan']:+d}) | Petugas: {r['nama_petugas']}")
+            if not daftar_aktivitas:
+                print("[Info] Belum ada riwayat mutasi stok persediaan.")
+            else:
+                print("Daftar aktivitas persediaan tersedia:")
+                for akt in daftar_aktivitas:
+                    r = akt.dapatkan_ringkasan_audit()
+                    print(f" - [{r['id_aktivitas']}] {akt.__class__.__name__} | [{r['kode_barang']}] {r['nama_barang']} | "
+                          f"Stok: {r['stok_sebelum']} -> {r['stok_sesudah']} ({r['jumlah_perubahan']:+d}) | Petugas: {r['nama_petugas']}")
+
+                kd_filter = input("\nFilter kode barang (kosong=lewati): ").strip()
+                if kd_filter:
+                    hasil_akt = svc.cari_riwayat_persediaan(kd_filter, None)
+                    print("\nHasil filter persediaan:")
+                    if not hasil_akt:
+                        print("[Info] Tidak ada aktivitas persediaan yang cocok dengan filter.")
+                    else:
+                        for akt in hasil_akt:
+                            r = akt.dapatkan_ringkasan_audit()
+                            print(f" - [{r['id_aktivitas']}] {akt.__class__.__name__} | [{r['kode_barang']}] {r['nama_barang']} | "
+                                  f"Stok: {r['stok_sebelum']} -> {r['stok_sesudah']} ({r['jumlah_perubahan']:+d}) | Petugas: {r['nama_petugas']}")
 
         elif pilih == "7":
             admin.logout()
