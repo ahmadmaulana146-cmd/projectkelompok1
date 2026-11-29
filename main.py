@@ -681,16 +681,23 @@ def menu_admin(admin, users, daftar_barang, daftar_kategori, daftar_supplier, da
             bersihkan_layar()
             print("\n================ LAPORAN PERSEDIAAN ===============")
             hanya_kritis = input("Tampilkan hanya barang stok kritis? (y/n): ").strip().lower() == "y"
-            baris_persediaan = [
-                (
+            baris_persediaan = []
+            for st in svc.hasilkan_laporan_persediaan(hanya_kritis):
+                stok_tersedia = st["stok_tersedia"]
+                if stok_tersedia == 0:
+                    status = "HABIS"
+                elif st["status_kritis"]:
+                    status = "KRITIS"
+                else:
+                    status = "AMAN"
+
+                baris_persediaan.append((
                     st["kode_barang"],
                     st["nama_barang"],
-                    f"{st['stok_tersedia']} {st['satuan']}",
+                    f"{stok_tersedia} {st['satuan']}",
                     st["stok_minimum"],
-                    "STOK KRITIS <= MIN" if st["status_kritis"] else "-",
-                )
-                for st in svc.hasilkan_laporan_persediaan(hanya_kritis)
-            ]
+                    status,
+                ))
             cetak_tabel(baris_persediaan, ("Kode Barang", "Nama Barang", "Stok Tersedia", "Stok Minimum", "Status"))
 
         elif pilih == "6":
