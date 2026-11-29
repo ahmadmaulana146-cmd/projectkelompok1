@@ -1,0 +1,128 @@
+{
+  "kategori": [
+    {
+      "id_kategori": "KAT-01",
+      "nama_kategori": "Sembako & Pangan Bersubsidi",
+      "deskripsi": "Komoditas pangan program pemerintah"
+    },
+    {
+      "id_kategori": "KAT-02",
+      "nama_kategori": "Energi Bersubsidi",
+      "deskripsi": "Tabung gas LPG 3 kg bersubsidi"
+    },
+    {
+      "id_kategori": "KAT-03",
+      "nama_kategori": "Kebutuhan Umum",
+      "deskripsi": "Barang dagangan umum non-subsidi"
+    }
+  ],
+  "supplier": [
+    {
+      "id_supplier": "SUP-01",
+      "nama_supplier": "Perum Bulog",
+      "jenis_instansi": "BUMN_BULOG",
+      "kontak_telepon": "021-5252209",
+      "alamat": "Jakarta"
+    },
+    {
+      "id_supplier": "SUP-02",
+      "nama_supplier": "Agen Gas Sejahtera",
+      "jenis_instansi": "AGEN_PERTAMINA",
+      "kontak_telepon": "08129876543",
+      "alamat": "Semarang"
+    },
+    {
+      "id_supplier": "SUP-03",
+      "nama_supplier": "CV Distributor Makmur",
+      "jenis_instansi": "DISTRIBUTOR_UMUM",
+      "kontak_telepon": "08123456789",
+      "alamat": "Surabaya"
+    }
+  ],
+  "aturan_penjualan": [
+    {
+      "id_aturan": "ATR-SPHP-01",
+      "kode_program_komoditas": "BERAS_SPHP",
+      "harga_eceran_tertinggi": "62500",
+      "batas_maksimal_per_transaksi": 5,
+      "batas_maksimal_per_periode": 5,
+      "periode_kuota": "HARIAN",
+      "wajib_identitas_nik": false,
+      "daftar_kategori_pembeli_diizinkan": [],
+      "status_aktif": true
+    },
+    {
+      "id_aturan": "ATR-MYK-01",
+      "kode_program_komoditas": "MINYAKITA",
+      "harga_eceran_tertinggi": "15700",
+      "batas_maksimal_per_transaksi": 5,
+      "batas_maksimal_per_periode": null,
+      "periode_kuota": "HARIAN",
+      "wajib_identitas_nik": false,
+      "daftar_kategori_pembeli_diizinkan": [],
+      "status_aktif": true
+    },
+    {
+      "id_aturan": "ATR-LPG-01",
+      "kode_program_komoditas": "LPG_3KG",
+      "harga_eceran_tertinggi": "18000",
+      "batas_maksimal_per_transaksi": 2,
+      "batas_maksimal_per_periode": 4,
+      "periode_kuota": "MINGGUAN",
+      "wajib_identitas_nik": true,
+      "daftar_kategori_pembeli_diizinkan": [
+        "RUMAH_TANGGA",
+        "USAHA_MIKRO",
+        "NELAYAN_SASARAN",
+        "PETANI_SASARAN"
+      ],
+      "status_aktif": true
+    }
+  ],
+  "barang": [
+    {
+      "kode_barang": "BRG-001",
+      "nama_barang": "Beras SPHP 5kg",
+      "satuan": "Pak",
+      "harga_dasar": "60000",
+      "stok_tersedia": 37,
+      "stok_minimum": 5,
+      "status_aktif": true,
+      "id_kategori": "KAT-01",
+      "id_aturan": "ATR-SPHP-01"
+    },
+    {
+      "kode_barang": "BRG-002",
+      "nama_barang": "Minyakita 1 Liter",
+      "satuan": "Pouch",
+      "harga_dasar": "15500",
+      "stok_tersedia": 41,
+      "stok_minimum": 10,
+      "status_aktif": true,
+      "id_kategori": "KAT-01",
+      "id_aturan": "ATR-MYK-01"
+    },
+    {
+      "kode_barang": "BRG-003",
+      "nama_barang": "LPG Tabung 3 Kg",
+      "satuan": "Tabung",
+      "harga_dasar": "17500",
+      "stok_tersedia": 16,
+      "stok_minimum": 5,
+      "status_aktif": true,
+      "id_kategori": "KAT-02",
+      "id_aturan": "ATR-LPG-01"
+    },
+    {
+      "kode_barang": "BRG-004",
+      "nama_barang": "Gula Pasir Kemasan 1kg",
+      "satuan": "Kg",
+      "harga_dasar": "16500",
+      "stok_tersedia": 21,
+      "stok_minimum": 5,
+      "status_aktif": true,
+      "id_kategori": "KAT-03",
+      "id_aturan": null
+    }
+  ]
+}
